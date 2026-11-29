@@ -1,0 +1,27 @@
+# Build & publish outputs (NEVER commit built binaries or local game data)
+bin/
+obj/
+publish/
+dist/
+release_stage/
+artifacts/
+
+# IDE & OS metadata
+.vs/
+.idea/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
+
+# RecompLauncher local runtime data, caches & copyrighted game files
+recompdata/
+*.pkg
+*.rar
+*.zip
+*.7z
+*.sav
+*.sav.bak
+*.sav.tmp
+*.bmp
+*.tpk.tmp

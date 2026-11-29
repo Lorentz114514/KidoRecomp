@@ -1,0 +1,97 @@
+name: CI & Release
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-package:
+    name: Build Windows x64 Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8.0 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish self-contained Windows x64 package
+        shell: pwsh
+        run: |
+          dotnet publish src/KidoRecomp/KidoRecomp.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:DebugType=none `
+            -p:DebugSymbols=false `
+            -o release_stage
+
+      - name: Stamp repository slug & verify BYOG compliance
+        shell: pwsh
+        run: |
+          $manifestPath = "release_stage/recomplauncher.json"
+          if (-not (Test-Path $manifestPath)) {
+            throw "recomplauncher.json missing from release_stage!"
+          }
+
+          # Automatically stamp the actual GitHub owner/repo slug into recomplauncher.json
+          $jsonText = Get-Content $manifestPath -Raw -Encoding UTF8
+          $jsonObj = $jsonText | ConvertFrom-Json
+          $jsonObj.repo = "${{ github.repository }}"
+          $updatedJson = $jsonObj | ConvertTo-Json -Depth 20
+          [System.IO.File]::WriteAllText((Resolve-Path $manifestPath), $updatedJson, [System.Text.UTF8Encoding]::new($false))
+
+          # Verify required runtime shims and TPK database exist
+          foreach ($req in @(
+            "release_stage/KidoRecomp.exe",
+            "release_stage/assets/classdata.tpk",
+            "release_stage/shims/KidoRecomp.Runtime.dll",
+            "release_stage/shims/SonyPS4SavedGames.dll",
+            "release_stage/shims/SonyNP.dll"
+          )) {
+            if (-not (Test-Path $req)) {
+              throw "Required build artifact missing: $req"
+            }
+          }
+
+          # Zero-copyrighted-assets safety gate
+          $forbidden = Get-ChildItem -Path release_stage -Recurse -Include *.pkg,*.sav,UnityPlayer.dll,Assembly-CSharp.dll
+          if ($forbidden) {
+            throw "Forbidden proprietary or game files detected in release_stage: $($forbidden.FullName -join ', ')"
+          }
+
+          Copy-Item "LICENSE" "release_stage/LICENSE" -Force
+          Copy-Item "README.md" "release_stage/README.md" -Force
+          Copy-Item "README.zh-CN.md" "release_stage/README.zh-CN.md" -Force
+
+      - name: Create Release Archive (KidoRecomp-win-x64.zip)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          Compress-Archive -Path "release_stage/*" -DestinationPath "artifacts/KidoRecomp-win-x64.zip" -Force
+
+      - name: Upload CI Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KidoRecomp-win-x64
+          path: artifacts/KidoRecomp-win-x64.zip
+          if-no-files-found: error
+
+      - name: Publish GitHub Release (on v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/KidoRecomp-win-x64.zip
+            release_stage/recomplauncher.json
+          generate_release_notes: true

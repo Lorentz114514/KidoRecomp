@@ -1,0 +1,165 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "KIDO: Ride ON Time (Recomp)",
+  "repo": "Lorentz114514/KidoRecomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your KIDO: Ride ON Time V1.01 fake-signed PS4 package (.pkg) or dumped CUSA05942 folder.",
+      "formats": [
+        { "type": "file", "extensions": ["pkg"] },
+        { "type": "folder" }
+      ],
+      "check": {
+        "ids": ["CUSA05942"]
+      },
+      "dumps": [
+        {
+          "name": "Asia / Traditional Chinese (CUSA05942 V1.01 Merged)",
+          "size": 688586752,
+          "crc32": "91735170"
+        }
+      ]
+    }
+  ],
+  "prepare": {
+    "program": ["KidoRecomp.exe"],
+    "args": [
+      "--prepare",
+      "--game={input:game}",
+      "--data={data}"
+    ],
+    "label": "Extracting PS4 game assets and patching shaders & C# assemblies for Windows x64",
+    "done": [
+      "{data}/build/build-stamp.json",
+      "{data}/build/KidoPlayer.exe"
+    ],
+    "keeps_copy": true,
+    "options": [
+      {
+        "id": "unity_runtime",
+        "label": "Unity 2017.4.17f1 Windows Standalone Runtime",
+        "note": "Downloads the official Unity 2017.4.17f1 Windows x64 playback engine and built-in D3D11 shaders if not already cached.",
+        "os": ["windows", "linux"],
+        "required": true,
+        "args": ["--fetch-unity-runtime", "--accept-unity-license"],
+        "license": {
+          "name": "Unity Software Additional Terms",
+          "url": "https://unity.com/legal/terms-of-service/software"
+        }
+      }
+    ]
+  },
+  "start": {
+    "program": ["KidoRecomp.exe"],
+    "args": ["--data={data}"]
+  },
+  "saves": [
+    "{data}/saves",
+    "{data}/settings.ini"
+  ],
+  "folders": {
+    "game": [{ "path": "{data}/build" }],
+    "logs": [{ "path": "{data}/logs" }],
+    "saves": [{ "path": "{data}/saves" }]
+  },
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": { "d3d11": "11_0" }
+    }
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": "{data}/settings.ini",
+      "new": {
+        "Display/Fullscreen": "false",
+        "Display/Resolution": "1920x1080",
+        "Display/TargetFPS": "60",
+        "Display/VSync": "1",
+        "Input/Vibration": "true",
+        "Input/Prompts": "auto",
+        "Key/Attack": "Mouse0|J",
+        "Key/Skill1": "Alpha1|U",
+        "Key/Skill2": "Alpha2|I",
+        "Key/Skill3": "Alpha3|O",
+        "Key/Dash": "Space|L",
+        "Key/Weapon1": "Q",
+        "Key/Weapon2": "E"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen",
+      "label": "Window Mode",
+      "group": "Display",
+      "help": "Big Picture mode starts full screen automatically unless overridden.",
+      "choices": [
+        { "label": "Windowed", "set": { "Display/Fullscreen": "false" } },
+        { "label": "Full Screen", "set": { "Display/Fullscreen": "true" } }
+      ],
+      "defaults": { "Display/Fullscreen": "false" }
+    },
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "group": "Display",
+      "help": "Rendering resolution. The original PS4 release ran at 1080p.",
+      "choices": [
+        { "label": "1280x720 (720p)", "set": { "Display/Resolution": "1280x720" } },
+        { "label": "1920x1080 (1080p)", "set": { "Display/Resolution": "1920x1080" } },
+        { "label": "2560x1440 (1440p)", "set": { "Display/Resolution": "2560x1440" } },
+        { "label": "3840x2160 (4K)", "set": { "Display/Resolution": "3840x2160" } }
+      ],
+      "defaults": { "Display/Resolution": "1920x1080" }
+    },
+    {
+      "id": "fps",
+      "label": "Frame Rate Limit",
+      "group": "Display",
+      "help": "60 FPS matches the PS4 console target.",
+      "choices": [
+        { "label": "60 FPS (Console Default)", "set": { "Display/TargetFPS": "60" } },
+        { "label": "120 FPS", "set": { "Display/TargetFPS": "120" } },
+        { "label": "Unlimited", "set": { "Display/TargetFPS": "0" } }
+      ],
+      "defaults": { "Display/TargetFPS": "60" }
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync",
+      "group": "Display",
+      "help": "Synchronize frames with your display refresh rate to prevent tearing.",
+      "choices": [
+        { "label": "On", "set": { "Display/VSync": "1" } },
+        { "label": "Off", "set": { "Display/VSync": "0" } }
+      ],
+      "defaults": { "Display/VSync": "1" }
+    },
+    {
+      "id": "vibration",
+      "label": "Controller Vibration",
+      "group": "Controls",
+      "help": "Translates DualShock 4 heavy/light motor rumble curves to XInput controllers.",
+      "choices": [
+        { "label": "On", "set": { "Input/Vibration": "true" } },
+        { "label": "Off", "set": { "Input/Vibration": "false" } }
+      ],
+      "defaults": { "Input/Vibration": "true" }
+    }
+  ],
+  "actions": [
+    { "label": "Open Saves Folder", "open": "saves" },
+    { "label": "Open Logs Folder", "open": "logs" }
+  ],
+  "exit_codes": {
+    "0": "ok",
+    "10": "The selected file or folder is not KIDO: Ride ON Time (expected Title ID CUSA05942).",
+    "11": "Game files have not been built yet. Run Set Up on the game's page first.",
+    "12": "Unity 2017.4.17f1 runtime is not cached. Enable the Unity Runtime option on the Set Up screen."
+  }
+}

@@ -1,0 +1,265 @@
+using System;
+using UnityEngine;
+
+namespace KidoRecomp.Runtime
+{
+    public static class HybridInput
+    {
+        // Elen.eInputEvent indices:
+        private const int IDX_SUBMIT = 0;
+        private const int IDX_CANCEL = 1;
+        private const int IDX_CROSS = 2;     // Attack
+        private const int IDX_CIRCLE = 3;    // Skill_3
+        private const int IDX_SQUARE = 4;    // Skill_1
+        private const int IDX_TRIANGLE = 5;  // Skill_2
+        private const int IDX_L1 = 6;        // Skill_4
+        private const int IDX_R1 = 7;        // Dash
+        private const int IDX_L2 = 8;        // WeaponSwitch_1
+        private const int IDX_R2 = 9;        // WeaponSwitch_2
+        private const int IDX_OPTION = 10;   // Pause / Skip Cutscene
+        private const int IDX_LEFT = 11;
+        private const int IDX_RIGHT = 12;
+        private const int IDX_UP = 13;
+        private const int IDX_DOWN = 14;
+        private const int IDX_LEFT_D = 15;
+        private const int IDX_RIGHT_D = 16;
+        private const int IDX_UP_D = 17;
+        private const int IDX_DOWN_D = 18;
+        private const int IDX_FUNCTION = 21; // Equip / Delete Save in menus
+        private const int IDX_CHEAT = 22;
+
+        private const short STICK_DEADZONE = 11500; // ~0.35 of 32767
+        private const byte TRIGGER_DEADZONE = 76;   // ~0.30 of 255
+
+        public static int ActivePadIndex { get; private set; }
+        public static bool UsingController { get; private set; }
+        private static readonly int[] _simulatedPulseFrames = new int[23];
+
+        public static void PulseVirtualInput(int eventIndex, int frames = 3)
+        {
+            if (eventIndex >= 0 && eventIndex < _simulatedPulseFrames.Length)
+            {
+                _simulatedPulseFrames[eventIndex] = frames;
+            }
+        }
+
+        static HybridInput()
+        {
+            RecompConfig.Load();
+            ActivePadIndex = RecompConfig.PreferredPadIndex;
+        }
+
+        public static int CheckTitleStartPressed()
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                XInputNative.XINPUT_STATE st;
+                if (XInputNative.TryGetState(i, out st))
+                {
+                    ushort b = st.Gamepad.wButtons;
+                    if ((b & (XInputNative.BUTTON_A | XInputNative.START | XInputNative.BUTTON_X | XInputNative.BUTTON_Y)) != 0)
+                    {
+                        ActivePadIndex = i;
+                        UsingController = true;
+                        return i;
+                    }
+                }
+            }
+
+            if (Input.GetKey(KeyCode.Return) ||
+                Input.GetKey(KeyCode.KeypadEnter) ||
+                Input.GetKey(KeyCode.Space) ||
+                Input.GetKey(KeyCode.J) ||
+                (Application.isFocused && Input.GetMouseButtonDown(0)))
+            {
+                UsingController = false;
+                return 0;
+            }
+
+            return -1;
+        }
+
+        public static void UpdateInput(bool[] currPressed, bool[] prevPressed, bool isGameplayActive)
+        {
+            if (currPressed == null || prevPressed == null) return;
+            int len = currPressed.Length < 23 ? currPressed.Length : 23;
+
+            for (int i = 0; i < len; i++)
+            {
+                prevPressed[i] = currPressed[i];
+                currPressed[i] = false;
+            }
+
+            // 1. Poll XInput controllers (prefer ActivePadIndex, auto-switch on button press)
+            XInputNative.XINPUT_STATE padState = default(XInputNative.XINPUT_STATE);
+            bool hasPad = XInputNative.TryGetState(ActivePadIndex, out padState);
+
+            for (int i = 0; i < 4; i++)
+            {
+                if (i == ActivePadIndex && hasPad) continue;
+                XInputNative.XINPUT_STATE other;
+                if (XInputNative.TryGetState(i, out other))
+                {
+                    if (other.Gamepad.wButtons != 0 || other.Gamepad.bLeftTrigger > TRIGGER_DEADZONE || other.Gamepad.bRightTrigger > TRIGGER_DEADZONE)
+                    {
+                        ActivePadIndex = i;
+                        padState = other;
+                        hasPad = true;
+                        break;
+                    }
+                    if (!hasPad)
+                    {
+                        ActivePadIndex = i;
+                        padState = other;
+                        hasPad = true;
+                    }
+                }
+            }
+
+            if (hasPad)
+            {
+                ushort btns = padState.Gamepad.wButtons;
+                short lx = padState.Gamepad.sThumbLX;
+                short ly = padState.Gamepad.sThumbLY;
+
+                bool padAny = btns != 0 ||
+                              padState.Gamepad.bLeftTrigger > TRIGGER_DEADZONE ||
+                              padState.Gamepad.bRightTrigger > TRIGGER_DEADZONE ||
+                              lx < -STICK_DEADZONE || lx > STICK_DEADZONE ||
+                              ly < -STICK_DEADZONE || ly > STICK_DEADZONE;
+                if (padAny) UsingController = true;
+
+                if ((btns & XInputNative.BUTTON_A) != 0)
+                {
+                    currPressed[IDX_SUBMIT] = true;
+                    currPressed[IDX_CROSS] = true;
+                }
+                if ((btns & XInputNative.BUTTON_B) != 0)
+                {
+                    currPressed[IDX_CANCEL] = true;
+                    currPressed[IDX_CIRCLE] = true;
+                }
+                if ((btns & XInputNative.BUTTON_X) != 0)
+                {
+                    currPressed[IDX_SQUARE] = true;
+                }
+                if ((btns & XInputNative.BUTTON_Y) != 0)
+                {
+                    currPressed[IDX_TRIANGLE] = true;
+                    currPressed[IDX_FUNCTION] = true;
+                }
+                if ((btns & XInputNative.LEFT_SHOULDER) != 0) currPressed[IDX_L1] = true;
+                if ((btns & XInputNative.RIGHT_SHOULDER) != 0) currPressed[IDX_R1] = true;
+                if (padState.Gamepad.bLeftTrigger > TRIGGER_DEADZONE) currPressed[IDX_L2] = true;
+                if (padState.Gamepad.bRightTrigger > TRIGGER_DEADZONE) currPressed[IDX_R2] = true;
+                if ((btns & XInputNative.START) != 0) currPressed[IDX_OPTION] = true;
+
+                bool dLeft = (btns & XInputNative.DPAD_LEFT) != 0;
+                bool dRight = (btns & XInputNative.DPAD_RIGHT) != 0;
+                bool dUp = (btns & XInputNative.DPAD_UP) != 0;
+                bool dDown = (btns & XInputNative.DPAD_DOWN) != 0;
+
+                bool sLeft = lx < -STICK_DEADZONE;
+                bool sRight = lx > STICK_DEADZONE;
+                bool sUp = ly > STICK_DEADZONE;
+                bool sDown = ly < -STICK_DEADZONE;
+
+                if (dLeft || sLeft) { currPressed[IDX_LEFT] = true; currPressed[IDX_LEFT_D] = true; }
+                if (dRight || sRight) { currPressed[IDX_RIGHT] = true; currPressed[IDX_RIGHT_D] = true; }
+                if (dUp || sUp) { currPressed[IDX_UP] = true; currPressed[IDX_UP_D] = true; }
+                if (dDown || sDown) { currPressed[IDX_DOWN] = true; currPressed[IDX_DOWN_D] = true; }
+            }
+
+            // 2. Poll Keyboard & Mouse (skip Alt+Enter so fullscreen toggle doesn't click UI)
+            bool altHeld = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+            bool enterPressed = !altHeld && (Input.GetKey(KeyCode.Return) || Input.GetKey(KeyCode.KeypadEnter));
+            bool escPressed = Input.GetKey(KeyCode.Escape);
+
+            bool kLeft = Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow);
+            bool kRight = Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow);
+            bool kUp = Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow);
+            bool kDown = Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow);
+
+            if (kLeft) { currPressed[IDX_LEFT] = true; currPressed[IDX_LEFT_D] = true; UsingController = false; }
+            if (kRight) { currPressed[IDX_RIGHT] = true; currPressed[IDX_RIGHT_D] = true; UsingController = false; }
+            if (kUp) { currPressed[IDX_UP] = true; currPressed[IDX_UP_D] = true; UsingController = false; }
+            if (kDown) { currPressed[IDX_DOWN] = true; currPressed[IDX_DOWN_D] = true; UsingController = false; }
+
+            // Menu / Pause / Cutscene disambiguation (matches original Elen.InputManagerPC design):
+            // - During active unpaused gameplay, Escape triggers Option (Pause Menu).
+            // - In menus or when paused, Escape triggers Cancel (Back / Close Popup), and Enter/Space triggers Submit.
+            if (isGameplayActive)
+            {
+                if (escPressed || Input.GetKey(KeyCode.Tab))
+                {
+                    currPressed[IDX_OPTION] = true;
+                    UsingController = false;
+                }
+                if (enterPressed)
+                {
+                    currPressed[IDX_SUBMIT] = true;
+                    UsingController = false;
+                }
+            }
+            else
+            {
+                if (enterPressed || Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.J))
+                {
+                    currPressed[IDX_SUBMIT] = true;
+                    currPressed[IDX_OPTION] = true; // Also allows skipping cutscenes & starting from Title
+                    UsingController = false;
+                }
+                if (escPressed || Input.GetKey(KeyCode.Backspace))
+                {
+                    currPressed[IDX_CANCEL] = true;
+                    UsingController = false;
+                }
+                if (Input.GetKey(KeyCode.Tab))
+                {
+                    currPressed[IDX_OPTION] = true;
+                    UsingController = false;
+                }
+            }
+
+            if (Input.GetKey(KeyCode.F) || Input.GetKey(KeyCode.Delete))
+            {
+                currPressed[IDX_FUNCTION] = true;
+                UsingController = false;
+            }
+
+            // Configurable Combat Bindings
+            if (AnyKeyHeld(RecompConfig.AttackKeys, isGameplayActive)) { currPressed[IDX_CROSS] = true; UsingController = false; }
+            if (AnyKeyHeld(RecompConfig.Skill1Keys, isGameplayActive)) { currPressed[IDX_SQUARE] = true; UsingController = false; }
+            if (AnyKeyHeld(RecompConfig.Skill2Keys, isGameplayActive)) { currPressed[IDX_TRIANGLE] = true; UsingController = false; }
+            if (AnyKeyHeld(RecompConfig.Skill3Keys, isGameplayActive)) { currPressed[IDX_CIRCLE] = true; UsingController = false; }
+            if (AnyKeyHeld(RecompConfig.Skill4Keys, isGameplayActive)) { currPressed[IDX_L1] = true; UsingController = false; }
+            if (AnyKeyHeld(RecompConfig.DashKeys, isGameplayActive)) { currPressed[IDX_R1] = true; UsingController = false; }
+            if (AnyKeyHeld(RecompConfig.Weapon1Keys, isGameplayActive)) { currPressed[IDX_L2] = true; UsingController = false; }
+            if (AnyKeyHeld(RecompConfig.Weapon2Keys, isGameplayActive)) { currPressed[IDX_R2] = true; UsingController = false; }
+
+            for (int i = 0; i < len && i < _simulatedPulseFrames.Length; i++)
+            {
+                if (_simulatedPulseFrames[i] > 0)
+                {
+                    currPressed[i] = true;
+                    _simulatedPulseFrames[i]--;
+                }
+            }
+        }
+
+        private static bool AnyKeyHeld(KeyCode[] keys, bool allowMouseButtons)
+        {
+            if (keys == null) return false;
+            for (int i = 0; i < keys.Length; i++)
+            {
+                KeyCode k = keys[i];
+                if (k >= KeyCode.Mouse0 && k <= KeyCode.Mouse4)
+                {
+                    if (!allowMouseButtons || !Application.isFocused) continue;
+                }
+                if (Input.GetKey(k)) return true;
+            }
+            return false;
+        }
+    }
+}
