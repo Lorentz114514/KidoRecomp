@@ -19,6 +19,10 @@ namespace KidoRecomp.Runtime
             string dataRoot = Environment.GetEnvironmentVariable("KIDO_RECOMP_DATA");
             if (string.IsNullOrEmpty(dataRoot))
             {
+                dataRoot = Environment.GetEnvironmentVariable("RECOMPLAUNCHER_DATA");
+            }
+            if (string.IsNullOrEmpty(dataRoot))
+            {
                 dataRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "recompdata");
             }
             string logsDir = Path.Combine(dataRoot, "logs");
@@ -67,6 +71,23 @@ namespace KidoRecomp.Runtime
         }
     }
 
+    public enum PromptDeviceStyle
+    {
+        KeyboardMouse = 0,
+        Xbox = 1,
+        PlayStation = 2,
+        Switch = 3
+    }
+
+    public enum PromptModeSetting
+    {
+        Auto = 0,
+        KeyboardMouse = 1,
+        Xbox = 2,
+        PlayStation = 3,
+        Switch = 4
+    }
+
     public static class RecompConfig
     {
         public static bool Fullscreen { get; set; } = false;
@@ -75,7 +96,11 @@ namespace KidoRecomp.Runtime
         public static int TargetFps { get; set; } = 60;
         public static int VSyncCount { get; set; } = 1;
         public static bool VibrationEnabled { get; set; } = true;
+        public static PromptModeSetting PromptMode { get; set; } = PromptModeSetting.Auto;
+        public static bool SwapConfirmCancel { get; set; } = false;
         public static int PreferredPadIndex { get; private set; } = 0;
+        public static PromptDeviceStyle? LauncherPadHint { get; private set; }
+        public static bool IsBigPictureMode { get; private set; }
 
         public static KeyCode[] AttackKeys { get; private set; } = new[] { KeyCode.Mouse0, KeyCode.J };
         public static KeyCode[] Skill1Keys { get; private set; } = new[] { KeyCode.Alpha1, KeyCode.U };
@@ -93,6 +118,10 @@ namespace KidoRecomp.Runtime
             string dataRoot = Environment.GetEnvironmentVariable("KIDO_RECOMP_DATA");
             if (string.IsNullOrEmpty(dataRoot))
             {
+                dataRoot = Environment.GetEnvironmentVariable("RECOMPLAUNCHER_DATA");
+            }
+            if (string.IsNullOrEmpty(dataRoot))
+            {
                 dataRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "recompdata");
             }
             return dataRoot;
@@ -106,10 +135,26 @@ namespace KidoRecomp.Runtime
             try
             {
                 string padEnv = Environment.GetEnvironmentVariable("RECOMPLAUNCHER_PAD");
-                int padIdx;
-                if (!string.IsNullOrEmpty(padEnv) && int.TryParse(padEnv.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out padIdx))
+                if (!string.IsNullOrEmpty(padEnv))
                 {
-                    if (padIdx >= 0 && padIdx <= 3) PreferredPadIndex = padIdx;
+                    string pv = padEnv.Trim().ToLowerInvariant();
+                    int padIdx;
+                    if (pv == "playstation" || pv == "ps4" || pv == "ps5")
+                    {
+                        LauncherPadHint = PromptDeviceStyle.PlayStation;
+                    }
+                    else if (pv == "xbox")
+                    {
+                        LauncherPadHint = PromptDeviceStyle.Xbox;
+                    }
+                    else if (pv == "switch" || pv == "nintendo")
+                    {
+                        LauncherPadHint = PromptDeviceStyle.Switch;
+                    }
+                    else if (int.TryParse(pv, NumberStyles.Integer, CultureInfo.InvariantCulture, out padIdx) && padIdx >= 0 && padIdx <= 3)
+                    {
+                        PreferredPadIndex = padIdx;
+                    }
                 }
 
                 Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -147,6 +192,7 @@ namespace KidoRecomp.Runtime
                 string modeEnv = Environment.GetEnvironmentVariable("RECOMPLAUNCHER_MODE");
                 if (!string.IsNullOrEmpty(modeEnv) && string.Equals(modeEnv.Trim(), "bigpicture", StringComparison.OrdinalIgnoreCase))
                 {
+                    IsBigPictureMode = true;
                     if (!values.ContainsKey("Display/Fullscreen"))
                     {
                         Fullscreen = true;
@@ -197,6 +243,28 @@ namespace KidoRecomp.Runtime
                     VibrationEnabled = string.Equals(vibVal, "true", StringComparison.OrdinalIgnoreCase) || vibVal == "1";
                 }
 
+                string promptVal;
+                if (values.TryGetValue("Input/Prompts", out promptVal) && !string.IsNullOrEmpty(promptVal))
+                {
+                    string pv = promptVal.Trim().ToLowerInvariant();
+                    if (pv == "kbm" || pv == "keyboard" || pv == "mouse")
+                        PromptMode = PromptModeSetting.KeyboardMouse;
+                    else if (pv == "xbox" || pv == "xinput")
+                        PromptMode = PromptModeSetting.Xbox;
+                    else if (pv == "ps" || pv == "ps4" || pv == "ps5" || pv == "playstation" || pv == "dualshock" || pv == "dualsense")
+                        PromptMode = PromptModeSetting.PlayStation;
+                    else if (pv == "switch" || pv == "nintendo" || pv == "nx")
+                        PromptMode = PromptModeSetting.Switch;
+                    else
+                        PromptMode = PromptModeSetting.Auto;
+                }
+
+                string swapVal;
+                if (values.TryGetValue("Input/SwapConfirmCancel", out swapVal))
+                {
+                    SwapConfirmCancel = string.Equals(swapVal, "true", StringComparison.OrdinalIgnoreCase) || swapVal == "1";
+                }
+
                 AttackKeys = ParseKeyList(values, "Key/Attack", AttackKeys);
                 Skill1Keys = ParseKeyList(values, "Key/Skill1", Skill1Keys);
                 Skill2Keys = ParseKeyList(values, "Key/Skill2", Skill2Keys);
@@ -226,14 +294,64 @@ namespace KidoRecomp.Runtime
             {
                 string tok = tokens[i].Trim();
                 if (tok.Length == 0) continue;
-                try
-                {
-                    KeyCode kc = (KeyCode)Enum.Parse(typeof(KeyCode), tok, true);
-                    if (kc != KeyCode.None) parsed.Add(kc);
-                }
-                catch { }
+                KeyCode kc = ParseSingleKeyToken(tok);
+                if (kc != KeyCode.None) parsed.Add(kc);
             }
             return parsed.Count > 0 ? parsed.ToArray() : fallback;
+        }
+
+        private static KeyCode ParseSingleKeyToken(string tok)
+        {
+            if (tok.Length == 1 && tok[0] >= '0' && tok[0] <= '9')
+            {
+                return (KeyCode)((int)KeyCode.Alpha0 + (tok[0] - '0'));
+            }
+
+            switch (tok.ToLowerInvariant())
+            {
+                case "mouse left":
+                case "mouseleft":
+                case "lmb":
+                    return KeyCode.Mouse0;
+                case "mouse right":
+                case "mouseright":
+                case "rmb":
+                    return KeyCode.Mouse1;
+                case "mouse middle":
+                case "mousemiddle":
+                case "mmb":
+                    return KeyCode.Mouse2;
+                case "mouse 4":
+                    return KeyCode.Mouse3;
+                case "mouse 5":
+                    return KeyCode.Mouse4;
+                case "enter":
+                    return KeyCode.Return;
+                case "shift":
+                    return KeyCode.LeftShift;
+                case "ctrl":
+                case "control":
+                    return KeyCode.LeftControl;
+                case "alt":
+                    return KeyCode.LeftAlt;
+                case "up":
+                    return KeyCode.UpArrow;
+                case "down":
+                    return KeyCode.DownArrow;
+                case "left":
+                    return KeyCode.LeftArrow;
+                case "right":
+                    return KeyCode.RightArrow;
+            }
+
+            try
+            {
+                return (KeyCode)Enum.Parse(typeof(KeyCode), tok, true);
+            }
+            catch
+            {
+                return KeyCode.None;
+            }
         }
     }
 }

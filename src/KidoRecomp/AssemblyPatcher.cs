@@ -16,7 +16,13 @@ public static class AssemblyPatcher
         DefaultAssemblyResolver resolver = new();
         resolver.AddSearchDirectory(managedDir);
 
-        byte[] originalBytes = File.ReadAllBytes(asmCSharpPath);
+        string origCSharpPath = asmCSharpPath + ".orig";
+        if (!File.Exists(origCSharpPath))
+        {
+            File.Copy(asmCSharpPath, origCSharpPath, overwrite: false);
+        }
+
+        byte[] originalBytes = File.ReadAllBytes(origCSharpPath);
         using MemoryStream ms = new(originalBytes);
         using AssemblyDefinition asm = AssemblyDefinition.ReadAssembly(ms, new ReaderParameters
         {
@@ -69,7 +75,13 @@ public static class AssemblyPatcher
         DefaultAssemblyResolver resolver = new();
         resolver.AddSearchDirectory(managedDir);
 
-        byte[] raw = File.ReadAllBytes(mkGlowPath);
+        string origMkPath = mkGlowPath + ".orig";
+        if (!File.Exists(origMkPath))
+        {
+            File.Copy(mkGlowPath, origMkPath, overwrite: false);
+        }
+
+        byte[] raw = File.ReadAllBytes(origMkPath);
         using MemoryStream ms = new(raw);
         using AssemblyDefinition asm = AssemblyDefinition.ReadAssembly(ms, new ReaderParameters
         {

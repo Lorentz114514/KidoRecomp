@@ -445,6 +445,10 @@ namespace Sony.NP
             string dataRoot = Environment.GetEnvironmentVariable("KIDO_RECOMP_DATA");
             if (string.IsNullOrEmpty(dataRoot))
             {
+                dataRoot = Environment.GetEnvironmentVariable("RECOMPLAUNCHER_DATA");
+            }
+            if (string.IsNullOrEmpty(dataRoot))
+            {
                 dataRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "recompdata");
             }
             string savesDir = Path.Combine(dataRoot, "saves");

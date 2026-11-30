@@ -33,7 +33,35 @@ namespace KidoRecomp.Runtime
 
         public static int ActivePadIndex { get; private set; }
         public static bool UsingController { get; private set; }
+        public static bool IsGameplayContextActive { get; private set; }
+        public static PromptDeviceStyle LastDetectedControllerStyle { get; private set; } = PromptDeviceStyle.Xbox;
+        public static PromptDeviceStyle? ForcedStyleOverride { get; set; }
+
+        private static Vector3 _lastMousePos;
+        private static bool _mousePosInitialized;
         private static readonly int[] _simulatedPulseFrames = new int[23];
+
+        public static PromptDeviceStyle EffectivePromptStyle
+        {
+            get
+            {
+                if (ForcedStyleOverride.HasValue) return ForcedStyleOverride.Value;
+
+                switch (RecompConfig.PromptMode)
+                {
+                    case PromptModeSetting.KeyboardMouse:
+                        return PromptDeviceStyle.KeyboardMouse;
+                    case PromptModeSetting.Xbox:
+                        return PromptDeviceStyle.Xbox;
+                    case PromptModeSetting.PlayStation:
+                        return PromptDeviceStyle.PlayStation;
+                    case PromptModeSetting.Switch:
+                        return PromptDeviceStyle.Switch;
+                    default:
+                        return UsingController ? LastDetectedControllerStyle : PromptDeviceStyle.KeyboardMouse;
+                }
+            }
+        }
 
         public static void PulseVirtualInput(int eventIndex, int frames = 3)
         {
@@ -47,6 +75,16 @@ namespace KidoRecomp.Runtime
         {
             RecompConfig.Load();
             ActivePadIndex = RecompConfig.PreferredPadIndex;
+            if (RecompConfig.LauncherPadHint.HasValue)
+            {
+                LastDetectedControllerStyle = RecompConfig.LauncherPadHint.Value;
+                UsingController = true;
+            }
+            else if (RecompConfig.IsBigPictureMode)
+            {
+                LastDetectedControllerStyle = GamepadDetector.DetectedControllerStyle;
+                UsingController = true;
+            }
         }
 
         public static int CheckTitleStartPressed()
@@ -57,12 +95,25 @@ namespace KidoRecomp.Runtime
                 if (XInputNative.TryGetState(i, out st))
                 {
                     ushort b = st.Gamepad.wButtons;
-                    if ((b & (XInputNative.BUTTON_A | XInputNative.START | XInputNative.BUTTON_X | XInputNative.BUTTON_Y)) != 0)
+                    if ((b & (XInputNative.BUTTON_A | XInputNative.BUTTON_B | XInputNative.START | XInputNative.BUTTON_X | XInputNative.BUTTON_Y)) != 0)
                     {
                         ActivePadIndex = i;
                         UsingController = true;
+                        LastDetectedControllerStyle = GamepadDetector.DetectedControllerStyle;
                         return i;
                     }
+                }
+            }
+
+            GamepadDetector.DirectPadSample dSample;
+            PromptDeviceStyle dStyle;
+            if (GamepadDetector.TryPollDirectInputFallback(out dSample, out dStyle))
+            {
+                if (dSample.BottomFace || dSample.RightFace || dSample.StartOptions || dSample.LeftFace || dSample.TopFace)
+                {
+                    UsingController = true;
+                    LastDetectedControllerStyle = dStyle;
+                    return 0;
                 }
             }
 
@@ -81,6 +132,8 @@ namespace KidoRecomp.Runtime
 
         public static void UpdateInput(bool[] currPressed, bool[] prevPressed, bool isGameplayActive)
         {
+            IsGameplayContextActive = isGameplayActive;
+
             if (currPressed == null || prevPressed == null) return;
             int len = currPressed.Length < 23 ? currPressed.Length : 23;
 
@@ -89,6 +142,29 @@ namespace KidoRecomp.Runtime
                 prevPressed[i] = currPressed[i];
                 currPressed[i] = false;
             }
+
+            // Detect significant mouse movement in menus/gameplay to switch prompt icons back to KBM smoothly
+            if (Application.isFocused)
+            {
+                Vector3 mp = Input.mousePosition;
+                if (!_mousePosInitialized)
+                {
+                    _lastMousePos = mp;
+                    _mousePosInitialized = true;
+                }
+                else
+                {
+                    float dx = mp.x - _lastMousePos.x;
+                    float dy = mp.y - _lastMousePos.y;
+                    if ((dx * dx + dy * dy) > 64f) // > 8px movement
+                    {
+                        UsingController = false;
+                        _lastMousePos = mp;
+                    }
+                }
+            }
+
+            bool swapMenuButtons = RecompConfig.SwapConfirmCancel;
 
             // 1. Poll XInput controllers (prefer ActivePadIndex, auto-switch on button press)
             XInputNative.XINPUT_STATE padState = default(XInputNative.XINPUT_STATE);
@@ -127,16 +203,20 @@ namespace KidoRecomp.Runtime
                               padState.Gamepad.bRightTrigger > TRIGGER_DEADZONE ||
                               lx < -STICK_DEADZONE || lx > STICK_DEADZONE ||
                               ly < -STICK_DEADZONE || ly > STICK_DEADZONE;
-                if (padAny) UsingController = true;
+                if (padAny)
+                {
+                    UsingController = true;
+                    LastDetectedControllerStyle = GamepadDetector.DetectedControllerStyle;
+                }
 
                 if ((btns & XInputNative.BUTTON_A) != 0)
                 {
-                    currPressed[IDX_SUBMIT] = true;
+                    currPressed[swapMenuButtons ? IDX_CANCEL : IDX_SUBMIT] = true;
                     currPressed[IDX_CROSS] = true;
                 }
                 if ((btns & XInputNative.BUTTON_B) != 0)
                 {
-                    currPressed[IDX_CANCEL] = true;
+                    currPressed[swapMenuButtons ? IDX_SUBMIT : IDX_CANCEL] = true;
                     currPressed[IDX_CIRCLE] = true;
                 }
                 if ((btns & XInputNative.BUTTON_X) != 0)
@@ -169,6 +249,39 @@ namespace KidoRecomp.Runtime
                 if (dUp || sUp) { currPressed[IDX_UP] = true; currPressed[IDX_UP_D] = true; }
                 if (dDown || sDown) { currPressed[IDX_DOWN] = true; currPressed[IDX_DOWN_D] = true; }
             }
+            else
+            {
+                // 1b. DirectInput fallback for native DualShock 4 / DualSense / Switch Pro without XInput wrapper
+                GamepadDetector.DirectPadSample dSample;
+                PromptDeviceStyle dStyle;
+                if (GamepadDetector.TryPollDirectInputFallback(out dSample, out dStyle))
+                {
+                    UsingController = true;
+                    LastDetectedControllerStyle = dStyle;
+
+                    if (dSample.BottomFace)
+                    {
+                        currPressed[swapMenuButtons ? IDX_CANCEL : IDX_SUBMIT] = true;
+                        currPressed[IDX_CROSS] = true;
+                    }
+                    if (dSample.RightFace)
+                    {
+                        currPressed[swapMenuButtons ? IDX_SUBMIT : IDX_CANCEL] = true;
+                        currPressed[IDX_CIRCLE] = true;
+                    }
+                    if (dSample.LeftFace) currPressed[IDX_SQUARE] = true;
+                    if (dSample.TopFace) { currPressed[IDX_TRIANGLE] = true; currPressed[IDX_FUNCTION] = true; }
+                    if (dSample.LeftBumper) currPressed[IDX_L1] = true;
+                    if (dSample.RightBumper) currPressed[IDX_R1] = true;
+                    if (dSample.LeftTrigger) currPressed[IDX_L2] = true;
+                    if (dSample.RightTrigger) currPressed[IDX_R2] = true;
+                    if (dSample.StartOptions) currPressed[IDX_OPTION] = true;
+                    if (dSample.Left) { currPressed[IDX_LEFT] = true; currPressed[IDX_LEFT_D] = true; }
+                    if (dSample.Right) { currPressed[IDX_RIGHT] = true; currPressed[IDX_RIGHT_D] = true; }
+                    if (dSample.Up) { currPressed[IDX_UP] = true; currPressed[IDX_UP_D] = true; }
+                    if (dSample.Down) { currPressed[IDX_DOWN] = true; currPressed[IDX_DOWN_D] = true; }
+                }
+            }
 
             // 2. Poll Keyboard & Mouse (skip Alt+Enter so fullscreen toggle doesn't click UI)
             bool altHeld = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
@@ -185,9 +298,12 @@ namespace KidoRecomp.Runtime
             if (kUp) { currPressed[IDX_UP] = true; currPressed[IDX_UP_D] = true; UsingController = false; }
             if (kDown) { currPressed[IDX_DOWN] = true; currPressed[IDX_DOWN_D] = true; UsingController = false; }
 
-            // Menu / Pause / Cutscene disambiguation (matches original Elen.InputManagerPC design):
-            // - During active unpaused gameplay, Escape triggers Option (Pause Menu).
-            // - In menus or when paused, Escape triggers Cancel (Back / Close Popup), and Enter/Space triggers Submit.
+            if (Application.isFocused && (Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1)))
+            {
+                UsingController = false;
+            }
+
+            // Menu / Pause / Cutscene disambiguation:
             if (isGameplayActive)
             {
                 if (escPressed || Input.GetKey(KeyCode.Tab))
@@ -206,7 +322,7 @@ namespace KidoRecomp.Runtime
                 if (enterPressed || Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.J))
                 {
                     currPressed[IDX_SUBMIT] = true;
-                    currPressed[IDX_OPTION] = true; // Also allows skipping cutscenes & starting from Title
+                    currPressed[IDX_OPTION] = true;
                     UsingController = false;
                 }
                 if (escPressed || Input.GetKey(KeyCode.Backspace))

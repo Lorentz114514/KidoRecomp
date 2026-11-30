@@ -6,17 +6,19 @@
   "inputs": [
     {
       "id": "game",
+      "role": "game",
       "label": "Your KIDO: Ride ON Time V1.01 fake-signed PS4 package (.pkg) or dumped CUSA05942 folder.",
       "formats": [
         { "type": "file", "extensions": ["pkg"] },
         { "type": "folder" }
       ],
       "check": {
+        "file": "eboot.bin",
         "ids": ["CUSA05942"]
       },
       "dumps": [
         {
-          "name": "Asia / Traditional Chinese (CUSA05942 V1.01 Merged)",
+          "name": "Asia / Multi-Language (CUSA05942 V1.01 Merged)",
           "size": 688586752,
           "crc32": "91735170"
         }
@@ -30,7 +32,7 @@
       "--game={input:game}",
       "--data={data}"
     ],
-    "label": "Extracting PS4 game assets and patching shaders & C# assemblies for Windows x64",
+    "label": "Extracting PS4 game assets and compiling native D3D11 shaders",
     "done": [
       "{data}/build/build-stamp.json",
       "{data}/build/KidoPlayer.exe"
@@ -40,7 +42,7 @@
       {
         "id": "unity_runtime",
         "label": "Unity 2017.4.17f1 Windows Standalone Runtime",
-        "note": "Downloads the official Unity 2017.4.17f1 Windows x64 playback engine and built-in D3D11 shaders if not already cached.",
+        "note": "Downloads the official Unity 2017.4.17f1 Windows x64 playback engine if not already cached.",
         "os": ["windows", "linux"],
         "required": true,
         "args": ["--fetch-unity-runtime", "--accept-unity-license"],
@@ -74,7 +76,9 @@
     {
       "id": "main",
       "format": "ini",
-      "file": "{data}/settings.ini",
+      "file": [
+        { "path": "{data}/settings.ini" }
+      ],
       "new": {
         "Display/Fullscreen": "false",
         "Display/Resolution": "1920x1080",
@@ -82,10 +86,12 @@
         "Display/VSync": "1",
         "Input/Vibration": "true",
         "Input/Prompts": "auto",
+        "Input/SwapConfirmCancel": "false",
         "Key/Attack": "Mouse0|J",
         "Key/Skill1": "Alpha1|U",
         "Key/Skill2": "Alpha2|I",
         "Key/Skill3": "Alpha3|O",
+        "Key/Skill4": "Alpha4|K",
         "Key/Dash": "Space|L",
         "Key/Weapon1": "Q",
         "Key/Weapon2": "E"
@@ -97,7 +103,7 @@
       "id": "fullscreen",
       "label": "Window Mode",
       "group": "Display",
-      "help": "Big Picture mode starts full screen automatically unless overridden.",
+      "help": "Big Picture mode starts full screen automatically unless set here.",
       "choices": [
         { "label": "Windowed", "set": { "Display/Fullscreen": "false" } },
         { "label": "Full Screen", "set": { "Display/Fullscreen": "true" } }
@@ -141,6 +147,31 @@
       "defaults": { "Display/VSync": "1" }
     },
     {
+      "id": "prompts",
+      "label": "Button Prompts",
+      "group": "Controls",
+      "help": "Auto switches UI icons live between Keyboard/Mouse, Xbox, PlayStation, and Nintendo Switch controllers.",
+      "choices": [
+        { "label": "Auto (Detect Active Device)", "set": { "Input/Prompts": "auto" } },
+        { "label": "Keyboard & Mouse", "set": { "Input/Prompts": "kbm" } },
+        { "label": "Xbox Controller", "set": { "Input/Prompts": "xbox" } },
+        { "label": "PlayStation Controller", "set": { "Input/Prompts": "ps4" } },
+        { "label": "Nintendo Switch Controller", "set": { "Input/Prompts": "switch" } }
+      ],
+      "defaults": { "Input/Prompts": "auto" }
+    },
+    {
+      "id": "confirm_cancel",
+      "label": "Controller Confirm / Cancel Layout",
+      "group": "Controls",
+      "help": "Choose whether the bottom face button (Xbox A / PS Cross) or right face button (Switch A / Asia PS Circle) confirms in menus.",
+      "choices": [
+        { "label": "Bottom Confirm (Xbox A / PS Cross / Switch B)", "set": { "Input/SwapConfirmCancel": "false" } },
+        { "label": "Right Confirm (Switch A / Asia PS Circle / Xbox B)", "set": { "Input/SwapConfirmCancel": "true" } }
+      ],
+      "defaults": { "Input/SwapConfirmCancel": "false" }
+    },
+    {
       "id": "vibration",
       "label": "Controller Vibration",
       "group": "Controls",
@@ -150,11 +181,65 @@
         { "label": "Off", "set": { "Input/Vibration": "false" } }
       ],
       "defaults": { "Input/Vibration": "true" }
+    },
+    {
+      "id": "keys",
+      "label": "Keyboard & Mouse",
+      "group": "Controls",
+      "help": "Click a key chip to rebind combat actions; in-game keycap prompts update automatically.",
+      "bindings": {
+        "separator": "|",
+        "max": 3,
+        "actions": [
+          { "label": "Normal Attack", "key": "Key/Attack" },
+          { "label": "Skill 1", "key": "Key/Skill1" },
+          { "label": "Skill 2", "key": "Key/Skill2" },
+          { "label": "Skill 3", "key": "Key/Skill3" },
+          { "label": "Skill 4", "key": "Key/Skill4" },
+          { "label": "Dash / Evade", "key": "Key/Dash" },
+          { "label": "Switch Hammer / Axe", "key": "Key/Weapon1" },
+          { "label": "Switch Gun / Axe", "key": "Key/Weapon2" }
+        ],
+        "names": {
+          "Mouse Left": "Mouse0",
+          "Mouse Right": "Mouse1",
+          "Mouse Middle": "Mouse2",
+          "Mouse 4": "Mouse3",
+          "Mouse 5": "Mouse4",
+          "0": "Alpha0",
+          "1": "Alpha1",
+          "2": "Alpha2",
+          "3": "Alpha3",
+          "4": "Alpha4",
+          "5": "Alpha5",
+          "6": "Alpha6",
+          "7": "Alpha7",
+          "8": "Alpha8",
+          "9": "Alpha9",
+          "Shift": "LeftShift",
+          "Ctrl": "LeftControl",
+          "Alt": "LeftAlt",
+          "Up": "UpArrow",
+          "Down": "DownArrow",
+          "Left": "LeftArrow",
+          "Right": "RightArrow"
+        }
+      },
+      "defaults": {
+        "Key/Attack": "Mouse0|J",
+        "Key/Skill1": "Alpha1|U",
+        "Key/Skill2": "Alpha2|I",
+        "Key/Skill3": "Alpha3|O",
+        "Key/Skill4": "Alpha4|K",
+        "Key/Dash": "Space|L",
+        "Key/Weapon1": "Q",
+        "Key/Weapon2": "E"
+      }
     }
   ],
   "actions": [
-    { "label": "Open Saves Folder", "open": "saves" },
-    { "label": "Open Logs Folder", "open": "logs" }
+    { "id": "open_saves", "label": "Open Saves Folder", "open": "saves" },
+    { "id": "open_logs", "label": "Open Logs Folder", "open": "logs" }
   ],
   "exit_codes": {
     "0": "ok",

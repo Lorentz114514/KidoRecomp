@@ -85,6 +85,7 @@ namespace KidoRecomp.Runtime
                 ApplyDisplaySettings(applyResolution: false);
                 DisableUnsupportedPostEffects();
                 SyncSceneMaterialProperties();
+                PromptManager.NotifySceneChanged();
             }
             catch (Exception ex)
             {
@@ -191,12 +192,26 @@ namespace KidoRecomp.Runtime
                 RecompLog.Info("Toggled Fullscreen -> " + RecompConfig.Fullscreen);
             }
 
+            // Cycle button prompt style live on F10: Auto -> KeyboardMouse -> Xbox -> PlayStation -> Switch
+            if (Input.GetKeyDown(KeyCode.F10))
+            {
+                int next = ((int)RecompConfig.PromptMode + 1) % 5;
+                RecompConfig.PromptMode = (PromptModeSetting)next;
+                PromptManager.RequestImmediateRefresh();
+                RecompLog.Info("Switched Button Prompt Mode -> " + RecompConfig.PromptMode);
+            }
+
             // Capture screenshot on F12
             if (Input.GetKeyDown(KeyCode.F12) && !_autoTestStarted)
             {
                 string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
                 StartCoroutine(CaptureBmpCoroutine("screenshot_" + stamp + ".bmp"));
             }
+        }
+
+        private void LateUpdate()
+        {
+            PromptManager.UpdatePrompts();
         }
 
         private System.Collections.IEnumerator RunAutoTestSequence()
@@ -209,27 +224,66 @@ namespace KidoRecomp.Runtime
             // Press Submit (0) on TitlePS4 to open SaveDataPanelPS4
             HybridInput.PulseVirtualInput(0, 4);
             yield return WaitUnscaled(2.2f);
-            yield return CaptureBmpCoroutine("autotest_2_saveslots.bmp");
+
+            // Verify all 4 prompt styles on SaveDataPanelPS4 (Confirm / Back / Delete)
+            HybridInput.ForcedStyleOverride = PromptDeviceStyle.KeyboardMouse;
+            PromptManager.RequestImmediateRefresh();
+            yield return null;
+            yield return CaptureBmpCoroutine("prompt_menu_kbm.bmp");
+
+            HybridInput.ForcedStyleOverride = PromptDeviceStyle.Xbox;
+            PromptManager.RequestImmediateRefresh();
+            yield return null;
+            yield return CaptureBmpCoroutine("prompt_menu_xbox.bmp");
+
+            HybridInput.ForcedStyleOverride = PromptDeviceStyle.Switch;
+            PromptManager.RequestImmediateRefresh();
+            yield return null;
+            yield return CaptureBmpCoroutine("prompt_menu_switch.bmp");
+
+            HybridInput.ForcedStyleOverride = null;
+            PromptManager.RequestImmediateRefresh();
 
             // Press Submit (0) on SaveDataPanelPS4 to launch new game (OpenningPs4)
             HybridInput.PulseVirtualInput(0, 4);
             yield return WaitForScene("OpenningPs4", 15.0f);
             // Panel_Skip's InputEventTrigger sets m_ignore_event_time = 10.5s after OpenningPs4 loads
             yield return WaitUnscaled(11.2f);
+            HybridInput.ForcedStyleOverride = PromptDeviceStyle.KeyboardMouse;
+            PromptManager.RequestImmediateRefresh();
+            yield return null;
             yield return CaptureBmpCoroutine("autotest_3_opening.bmp");
 
-            // Press Option (10) on OpenningPs4 ("OPTIONS 按鈕跳過。") -> Panel_End triggers OnExit after 3.0s
+            // Press Option (10) on OpenningPs4 ("按鈕跳過。") -> Panel_End triggers OnExit after 3.0s
             HybridInput.PulseVirtualInput(10, 6);
             yield return WaitForGameplayStage(25.0f);
-            yield return WaitUnscaled(4.5f);
-            yield return CaptureBmpCoroutine("autotest_4_stage1_3d.bmp");
+            yield return WaitUnscaled(6.5f);
 
-            // Skip the in-engine Stage 1 intro cutscene (Option = 10) to enter live HUD + 3D combat, then attack!
+            // Skip the in-engine Stage 1 intro cutscene (Option = 10) to enter live Combat HUD!
             HybridInput.PulseVirtualInput(10, 6);
-            yield return WaitUnscaled(2.2f);
-            HybridInput.PulseVirtualInput(2, 4);
-            yield return WaitUnscaled(0.30f);
-            yield return CaptureBmpCoroutine("autotest_5_combat.bmp");
+            yield return WaitUnscaled(3.8f);
+
+            HybridInput.ForcedStyleOverride = PromptDeviceStyle.KeyboardMouse;
+            PromptManager.RequestImmediateRefresh();
+            yield return null;
+            yield return CaptureBmpCoroutine("prompt_hud_kbm.bmp");
+
+            HybridInput.ForcedStyleOverride = PromptDeviceStyle.Xbox;
+            PromptManager.RequestImmediateRefresh();
+            yield return null;
+            yield return CaptureBmpCoroutine("prompt_hud_xbox.bmp");
+
+            HybridInput.ForcedStyleOverride = PromptDeviceStyle.Switch;
+            PromptManager.RequestImmediateRefresh();
+            yield return null;
+            yield return CaptureBmpCoroutine("prompt_hud_switch.bmp");
+
+            HybridInput.ForcedStyleOverride = PromptDeviceStyle.PlayStation;
+            PromptManager.RequestImmediateRefresh();
+            yield return null;
+            yield return CaptureBmpCoroutine("prompt_hud_ps4.bmp");
+
+            HybridInput.ForcedStyleOverride = null;
 
             yield return null;
             yield return null;

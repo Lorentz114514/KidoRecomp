@@ -3,7 +3,7 @@ name: CI & Release
 on:
   push:
     branches: [ main, master ]
-    tags: [ 'v*' ]
+    tags: [ 'v*', 'V*' ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
@@ -74,24 +74,39 @@ jobs:
           Copy-Item "README.md" "release_stage/README.md" -Force
           Copy-Item "README.zh-CN.md" "release_stage/README.zh-CN.md" -Force
 
-      - name: Create Release Archive (KidoRecomp-win-x64.zip)
+      - name: Validate recomplauncher.json against official JSON Schema
+        shell: pwsh
+        run: |
+          python -m pip install --quiet jsonschema
+          Invoke-WebRequest -Uri "https://recomplauncher.com/schema/recomplauncher.json" -OutFile "recomplauncher.schema.json"
+          python -c "import json, jsonschema; s=json.load(open('recomplauncher.schema.json', encoding='utf-8')); m=json.load(open('release_stage/recomplauncher.json', encoding='utf-8')); jsonschema.Draft7Validator(s).validate(m); print('Schema validation PASSED!')"
+
+      - name: Create Release Archive
+        id: pack
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path artifacts | Out-Null
-          Compress-Archive -Path "release_stage/*" -DestinationPath "artifacts/KidoRecomp-win-x64.zip" -Force
+          $refName = "${{ github.ref_name }}"
+          if ("${{ github.ref }}" -like "refs/tags/*") {
+            $zipName = "KidoRecomp-$refName-Windows-x64.zip"
+          } else {
+            $zipName = "KidoRecomp-Windows-x64.zip"
+          }
+          Compress-Archive -Path "release_stage/*" -DestinationPath "artifacts/$zipName" -Force
+          "zip_path=artifacts/$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       - name: Upload CI Build Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KidoRecomp-win-x64
-          path: artifacts/KidoRecomp-win-x64.zip
+          name: KidoRecomp-Windows-x64
+          path: ${{ steps.pack.outputs.zip_path }}
           if-no-files-found: error
 
       - name: Publish GitHub Release (on v* tags)
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            artifacts/KidoRecomp-win-x64.zip
+            ${{ steps.pack.outputs.zip_path }}
             release_stage/recomplauncher.json
           generate_release_notes: true

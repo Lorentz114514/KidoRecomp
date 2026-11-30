@@ -8,6 +8,8 @@
 [![RecompLauncher](https://img.shields.io/badge/RecompLauncher-Format%201-8A2BE2)](https://recomplauncher.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 **`KidoRecomp`** is a clean-room, [RecompLauncher](https://recomplauncher.com)-compliant asset-recompilation pipeline and native Windows x64 runtime port for the PlayStation 4 exclusive side-scrolling hack-and-slash action game **《KIDO: Ride ON Time》** (*CUSA05942*, V1.01 Asia Multi-Language Edition).
 
 > [!IMPORTANT]
@@ -27,7 +29,7 @@
 - **Clean-Room `.NET 3.5` PS4 Runtime Shims & CIL Patching**
   - **`SonyPS4SavedGames.dll`**: Atomic local save persistence in `{data}/saves/KidoSaveData.sav` with `.bak` backup rotation and first-boot `TrophyValidate` deadlock prevention.
   - **`SonyNP.dll`**: Local PSN trophy unlocking (`0..11`) persisted to `{data}/saves/trophies.json`.
-  - **`KidoRecomp.Runtime.dll` + `Mono.Cecil`**: Seamless hot-switching between **Keyboard + Mouse** and **XInput Controllers** (Xbox / Steam Input), DualShock 4 heavy/light motor rumble translation to XInput vibration, `720p` to `4K` (`3840x2160`) rendering, `60` / `120` / `Unlimited` FPS caps, `F11` / `Alt+Enter` borderless fullscreen toggle, `F12` lossless screenshot capture, and a clean Win32 teardown bypass for the legacy Unity 2017.4 D3D11 exit crash on Windows 11 24H2.
+  - **`KidoRecomp.Runtime.dll` + `Mono.Cecil`**: Seamless hot-switching between **Keyboard + Mouse** and **Xbox / PlayStation / Nintendo Switch Controllers** with real-time dynamic UI button prompt icons (reflecting custom `settings.ini` keybindings and optional Confirm/Cancel layout swap), DualShock 4 heavy/light motor rumble translation to XInput vibration, `720p` to `4K` (`3840x2160`) rendering, `60` / `120` / `Unlimited` FPS caps, `F10` live prompt-style toggle, `F11` / `Alt+Enter` borderless fullscreen toggle, `F12` lossless screenshot capture, and a clean Win32 teardown bypass for the legacy Unity 2017.4 D3D11 exit crash on Windows 11 24H2.
 
 ---
 
@@ -81,6 +83,7 @@ Both **XInput Controllers** and **Keyboard + Mouse** work simultaneously with in
 | **Switch Gun / Axe** | `RT` | `E` | `Key/Weapon2` |
 | **Pause Menu / Skip Cutscene** | `Start` | `Esc` / `Tab` (`Enter` / `Space` / `Esc` during cutscenes) | — |
 | **Menu Sub-Action (Equip / Delete Save)** | `Y` | `F` / `Delete` | — |
+| **Cycle Button Prompt Style** | — | `F10` (`Auto` -> `KBM` -> `Xbox` -> `PS` -> `Switch`) | `Input/Prompts` |
 | **Toggle Borderless Fullscreen** | — | `F11` or `Alt + Enter` | `Display/Fullscreen` |
 | **Lossless Screenshot** | — | `F12` (saved to `{data}/logs/screenshots/`) | — |
 

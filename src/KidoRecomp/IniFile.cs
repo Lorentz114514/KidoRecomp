@@ -82,6 +82,7 @@ public sealed class IniFile
         [Input]
         Vibration=true
         Prompts=auto
+        SwapConfirmCancel=false
 
         [Key]
         Attack=Mouse0|J

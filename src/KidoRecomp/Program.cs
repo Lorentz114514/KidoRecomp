@@ -12,10 +12,11 @@ public static class Program
     public const int ExitNotPrepared = 11;
     public const int ExitMissingUnityRuntime = 12;
 
-    private const int BuildPipelineVersion = 1;
+    private const int BuildPipelineVersion = 2;
 
     private sealed record BuildStamp(
         int PipelineVersion,
+        string RecompVersion,
         string TitleId,
         string SourcePath,
         long SourceSize,
@@ -79,7 +80,10 @@ public static class Program
 
         if (string.IsNullOrWhiteSpace(dataDir))
         {
-            dataDir = Path.Combine(AppContext.BaseDirectory, "recompdata");
+            string launcherData = Environment.GetEnvironmentVariable("RECOMPLAUNCHER_DATA");
+            dataDir = !string.IsNullOrWhiteSpace(launcherData)
+                ? launcherData.Trim('"')
+                : Path.Combine(AppContext.BaseDirectory, "recompdata");
         }
         dataDir = Path.GetFullPath(dataDir);
 
@@ -117,34 +121,60 @@ public static class Program
         bool fetchUnity,
         bool acceptUnityLicense)
     {
-        if (string.IsNullOrWhiteSpace(gamePath))
-        {
-            Console.Error.WriteLine("Missing required --game=<path> argument for --prepare.");
-            return ExitWrongGame;
-        }
-
-        gamePath = Path.GetFullPath(gamePath);
         string buildDir = Path.Combine(dataDir, "build");
         string stampPath = Path.Combine(buildDir, "build-stamp.json");
         string playerExe = Path.Combine(buildDir, "KidoPlayer.exe");
+        string keptDataMarker = Path.Combine(buildDir, "KidoPlayer_Data", "globalgamemanagers");
+        string keptCSharpPath = Path.Combine(buildDir, "KidoPlayer_Data", "Managed", "Assembly-CSharp.dll");
+        string currentRecompVer = typeof(Program).Assembly.GetName().Version?.ToString() ?? "1.1.0";
 
-        long sourceSize = File.Exists(gamePath) ? new FileInfo(gamePath).Length : 0L;
+        bool hasGameArg = !string.IsNullOrWhiteSpace(gamePath);
+        bool canRebuildFromKeptCopy = !hasGameArg && File.Exists(keptDataMarker) && File.Exists(keptCSharpPath);
 
-        if (!forceRebuild && File.Exists(stampPath) && File.Exists(playerExe))
+        if (!hasGameArg && !canRebuildFromKeptCopy)
+        {
+            Console.Error.WriteLine("Missing required --game=<path> argument for --prepare (no kept build found).");
+            return ExitWrongGame;
+        }
+
+        if (hasGameArg)
+        {
+            gamePath = Path.GetFullPath(gamePath);
+        }
+
+        long sourceSize = (hasGameArg && File.Exists(gamePath)) ? new FileInfo(gamePath).Length : 0L;
+        string prevSourceName = "kept-copy";
+        long prevSourceSize = 0L;
+
+        if (File.Exists(stampPath))
         {
             try
             {
                 BuildStamp existing = JsonSerializer.Deserialize<BuildStamp>(File.ReadAllText(stampPath));
-                if (existing != null &&
-                    existing.PipelineVersion == BuildPipelineVersion &&
-                    existing.TitleId == PkgExtractor.ExpectedTitleId &&
-                    (sourceSize == 0 || existing.SourceSize == sourceSize))
+                if (existing != null)
                 {
-                    ReportProgress(1.0, "Already built and up to date");
-                    return ExitOk;
+                    if (!string.IsNullOrEmpty(existing.SourcePath)) prevSourceName = existing.SourcePath;
+                    prevSourceSize = existing.SourceSize;
+
+                    if (!forceRebuild &&
+                        File.Exists(playerExe) &&
+                        existing.PipelineVersion == BuildPipelineVersion &&
+                        existing.RecompVersion == currentRecompVer &&
+                        existing.TitleId == PkgExtractor.ExpectedTitleId &&
+                        (sourceSize == 0 || existing.SourceSize == sourceSize))
+                    {
+                        ReportProgress(1.0, "Already built and up to date");
+                        return ExitOk;
+                    }
                 }
             }
             catch { }
+        }
+
+        // Remove completion stamp before modifying build folder so an interrupted build never looks complete
+        if (File.Exists(stampPath))
+        {
+            File.Delete(stampPath);
         }
 
         ReportProgress(0.01, "Preparing KIDO: Ride ON Time recompilation workspace");
@@ -157,25 +187,35 @@ public static class Program
         var runtimePaths = await UnityRuntimeFetcher.EnsureUnityRuntimeAsync(
             dataDir, fetchUnity, acceptUnityLicense, ReportProgress);
 
-        // 2. Extract PS4 PKG / folder & assemble Windows Standalone layout
         string shimsDir = Path.Combine(AppContext.BaseDirectory, "shims");
         string classDataPath = Path.Combine(AppContext.BaseDirectory, "assets", "classdata.tpk");
 
-        PkgExtractor.ExtractAndAssembleBuild(gamePath, buildDir, runtimePaths, shimsDir, ReportProgress);
+        if (canRebuildFromKeptCopy)
+        {
+            // Fast rebuild from kept copy (keeps_copy: true) when updating KidoRecomp without the original PKG
+            ReportProgress(0.60, "Updating Windows x64 Standalone runtime and PS4 shims from kept build");
+            PkgExtractor.AssembleWindowsRuntime(buildDir, runtimePaths, shimsDir);
+        }
+        else
+        {
+            // 2. Extract PS4 PKG / folder & assemble Windows Standalone layout
+            PkgExtractor.ExtractAndAssembleBuild(gamePath, buildDir, runtimePaths, shimsDir, ReportProgress);
 
-        // 3. Patch serialized assets & compile D3D11 shaders
-        AssetsPatcher.PatchAllSerializedAssets(buildDir, classDataPath, ReportProgress);
+            // 3. Patch serialized assets & compile D3D11 shaders
+            AssetsPatcher.PatchAllSerializedAssets(buildDir, classDataPath, ReportProgress);
+        }
 
-        // 4. Patch Assembly-CSharp.dll via Mono.Cecil
+        // 4. Patch Assembly-CSharp.dll & MKGlowSystem.dll via Mono.Cecil
         ReportProgress(0.95, "Patching CIL assemblies for hybrid PC input and PS4 runtime shims");
         AssemblyPatcher.PatchGameAssemblies(Path.Combine(buildDir, "KidoPlayer_Data", "Managed"));
 
         // 5. Write completion build stamp
         BuildStamp stamp = new(
             PipelineVersion: BuildPipelineVersion,
+            RecompVersion: currentRecompVer,
             TitleId: PkgExtractor.ExpectedTitleId,
-            SourcePath: Path.GetFileName(gamePath),
-            SourceSize: sourceSize,
+            SourcePath: hasGameArg ? Path.GetFileName(gamePath) : prevSourceName,
+            SourceSize: hasGameArg ? sourceSize : prevSourceSize,
             PreparedUtc: DateTime.UtcNow);
 
         File.WriteAllText(

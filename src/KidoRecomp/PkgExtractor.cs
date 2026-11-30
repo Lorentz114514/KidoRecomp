@@ -240,7 +240,7 @@ public static class PkgExtractor
         return true;
     }
 
-    private static void AssembleWindowsRuntime(string buildDir, UnityRuntimeFetcher.RuntimePaths runtime, string shimsDir)
+    public static void AssembleWindowsRuntime(string buildDir, UnityRuntimeFetcher.RuntimePaths runtime, string shimsDir)
     {
         Directory.CreateDirectory(buildDir);
         string dataDir = Path.Combine(buildDir, "KidoPlayer_Data");

@@ -11,5 +11,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net35" Version="1.0.3" PrivateAssets="all" />
     <ProjectReference Include="..\UnityEngine.Stubs\UnityEngine.Stubs.csproj" Private="false" />
+    <ProjectReference Include="..\UnityEngine.UI.Stubs\UnityEngine.UI.Stubs.csproj" Private="false" />
   </ItemGroup>
 </Project>

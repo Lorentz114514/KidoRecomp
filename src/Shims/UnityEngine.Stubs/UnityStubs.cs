@@ -112,19 +112,33 @@ namespace UnityEngine
     }
 
     public enum TextureFormat { Alpha8 = 1, RGB24 = 3, RGBA32 = 4, ARGB32 = 5 }
+    public enum FilterMode { Point = 0, Bilinear = 1, Trilinear = 2 }
+    public enum TextureWrapMode { Repeat = 0, Clamp = 1, Mirror = 2, MirrorOnce = 3 }
 
     public class Texture : Object
     {
         public int width => 0;
         public int height => 0;
+        public FilterMode filterMode { get; set; }
+        public TextureWrapMode wrapMode { get; set; }
     }
 
     public sealed class Texture2D : Texture
     {
         public Texture2D(int width, int height, TextureFormat format, bool mipmap) { }
         public void ReadPixels(Rect source, int destX, int destY) { }
+        public void SetPixels32(Color32[] colors) { }
         public void Apply() { }
+        public void Apply(bool updateMipmaps, bool makeNoLongerReadable) { }
         public Color32[] GetPixels32() => null;
+    }
+
+    public sealed class Sprite : Object
+    {
+        public Rect rect => default(Rect);
+        public Vector2 pivot => default(Vector2);
+        public float pixelsPerUnit => 100f;
+        public static Sprite Create(Texture2D texture, Rect rect, Vector2 pivot, float pixelsPerUnit) => null;
     }
 
     public struct Rect
@@ -210,7 +224,8 @@ namespace UnityEngine
         Mouse0 = 323, Mouse1 = 324, Mouse2 = 325, Mouse3 = 326, Mouse4 = 327,
         JoystickButton0 = 330, JoystickButton1 = 331, JoystickButton2 = 332, JoystickButton3 = 333,
         JoystickButton4 = 334, JoystickButton5 = 335, JoystickButton6 = 336, JoystickButton7 = 337,
-        JoystickButton8 = 338, JoystickButton9 = 339,
+        JoystickButton8 = 338, JoystickButton9 = 339, JoystickButton10 = 340, JoystickButton11 = 341,
+        JoystickButton12 = 342, JoystickButton13 = 343, JoystickButton14 = 344, JoystickButton15 = 345,
         Joystick1Button0 = 350, Joystick1Button1 = 351, Joystick1Button2 = 352, Joystick1Button3 = 353,
         Joystick1Button4 = 354, Joystick1Button5 = 355, Joystick1Button6 = 356, Joystick1Button7 = 357,
         Joystick1Button8 = 358, Joystick1Button9 = 359

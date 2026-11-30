@@ -8,6 +8,8 @@
 [![RecompLauncher](https://img.shields.io/badge/RecompLauncher-Format%201-8A2BE2)](https://recomplauncher.com)
 [![License: MIT](https://img.shields.io/badge/开源协议-MIT-yellow.svg)](LICENSE)
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 **`KidoRecomp`** 是专为 PlayStation 4 独占横版动作砍杀游戏 **《KIDO: Ride ON Time》**（港版/亚版多语言整合版 `CUSA05942` V1.01）打造的洁净室（Clean-Room）资产重编译管线与 Windows x64 原生运行移植工程，完整遵循 [RecompLauncher](https://recomplauncher.com) **Format 1** 规范。
 
 > [!IMPORTANT]
@@ -27,7 +29,7 @@
 - **洁净室 `.NET 3.5` PS4 平台运行垫片与 CIL 字节码补丁**
   - **`SonyPS4SavedGames.dll`**：将 PS4 存档接口映射为本地 `{data}/saves/KidoSaveData.sav` 原子写入（含 `.bak` 自动备份轮转），并消除首次无存档启动时的校验死锁。
   - **`SonyNP.dll`**：本地化接管 PSN 奖杯系统（`0..11`），解锁记录持久化保存至 `{data}/saves/trophies.json`。
-  - **`KidoRecomp.Runtime.dll` + `Mono.Cecil`**：支持**键鼠 + XInput 手柄（Xbox / Steam Input）双输入无缝热切换**、DualShock 4 双马达震动曲线向 XInput 手柄震动映射、`720p` 至 `4K`（`3840x2160`）分辨率渲染、`60` / `120` / `无限制` 帧率上限、`F11` / `Alt+Enter` 无边框全屏切换、`F12` 无损截图，以及针对 Windows 11 24H2 下旧版 Unity 2017.4 D3D11 退出崩溃的安全落盘退出修复。
+  - **`KidoRecomp.Runtime.dll` + `Mono.Cecil`**：支持**键鼠 + 三大主流手柄（Xbox / PlayStation / Nintendo Switch）无缝热切换与实时动态按键提示图标**（自动通过 HID 硬件码识别手柄类型、动态读取 `settings.ini` 自定义改键生成键帽图标，并支持菜单确认/返回键习惯反转）、DualShock 4 双马达震动映射、`720p` 至 `4K`（`3840x2160`）分辨率渲染、`60` / `120` / `无限制` 帧率上限、`F10` 实时切换图标样式、`F11` / `Alt+Enter` 无边框全屏切换、`F12` 无损截图，以及针对 Windows 11 24H2 下旧版 Unity 2017.4 D3D11 退出崩溃的安全落盘退出修复。
 
 ---
 
@@ -81,6 +83,7 @@
 | **切换双枪 / 战斧** | `RT` | `E` | `Key/Weapon2` |
 | **暂停菜单 / 跳过过场演出** | `Start` | `Esc` / `Tab`（过场出现跳过提示时按 `Enter` / `Space` / `Esc`） | — |
 | **菜单附属操作（装备 / 删除存档）** | `Y` | `F` / `Delete` | — |
+| **实时切换按键提示图标样式** | — | `F10`（循环 `自动` -> `键鼠` -> `Xbox` -> `PS` -> `Switch`） | `Input/Prompts` |
 | **窗口 / 无边框全屏切换** | — | `F11` 或 `Alt + Enter` | `Display/Fullscreen` |
 | **无损实机截图** | — | `F12`（保存至 `{data}/logs/screenshots/`） | — |
 
