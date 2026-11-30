@@ -244,20 +244,39 @@ namespace KidoRecomp.Runtime
             HybridInput.ForcedStyleOverride = null;
             PromptManager.RequestImmediateRefresh();
 
-            // Press Submit (0) on SaveDataPanelPS4 to launch new game (OpenningPs4)
+            // Press Submit (0) on SaveDataPanelPS4 to launch new game (OpenningPs4) or enter MainMenuPS4
             HybridInput.PulseVirtualInput(0, 4);
-            yield return WaitForScene("OpenningPs4", 15.0f);
-            // Panel_Skip's InputEventTrigger sets m_ignore_event_time = 10.5s after OpenningPs4 loads
-            yield return WaitUnscaled(11.2f);
+            yield return WaitUnscaled(2.5f);
+
+            if (string.Equals(RuntimeBootstrap.CurrentSceneName, "MainMenuPS4", StringComparison.OrdinalIgnoreCase))
+            {
+                yield return WaitUnscaled(2.2f);
+                // 1) Press Submit (0) on Panel_MainMenu ("選擇關卡") to open Panel_StagePS4
+                HybridInput.PulseVirtualInput(0, 4);
+                yield return WaitUnscaled(1.5f);
+                // 2) Press Submit (0) on Panel_StagePS4 to launch Stage 1 (Level_Ch01_PS4)!
+                HybridInput.PulseVirtualInput(0, 4);
+                yield return WaitForGameplayStage(25.0f);
+            }
+            else
+            {
+                yield return WaitForScene("OpenningPs4", 15.0f);
+                yield return WaitUnscaled(11.2f);
+                HybridInput.ForcedStyleOverride = PromptDeviceStyle.KeyboardMouse;
+                PromptManager.RequestImmediateRefresh();
+                yield return null;
+                yield return CaptureBmpCoroutine("autotest_3_opening.bmp");
+
+                // Press Option (10) on OpenningPs4 ("按鈕跳過。") -> Panel_End triggers OnExit after 3.0s
+                HybridInput.PulseVirtualInput(10, 6);
+                yield return WaitForGameplayStage(25.0f);
+            }
+
+            yield return WaitUnscaled(5.5f);
             HybridInput.ForcedStyleOverride = PromptDeviceStyle.KeyboardMouse;
             PromptManager.RequestImmediateRefresh();
             yield return null;
-            yield return CaptureBmpCoroutine("autotest_3_opening.bmp");
-
-            // Press Option (10) on OpenningPs4 ("按鈕跳過。") -> Panel_End triggers OnExit after 3.0s
-            HybridInput.PulseVirtualInput(10, 6);
-            yield return WaitForGameplayStage(25.0f);
-            yield return WaitUnscaled(6.5f);
+            yield return CaptureBmpCoroutine("stage1_cutscene_kbm.bmp");
 
             // Skip the in-engine Stage 1 intro cutscene (Option = 10) to enter live Combat HUD!
             HybridInput.PulseVirtualInput(10, 6);
@@ -282,6 +301,65 @@ namespace KidoRecomp.Runtime
             PromptManager.RequestImmediateRefresh();
             yield return null;
             yield return CaptureBmpCoroutine("prompt_hud_ps4.bmp");
+
+            // Open Pause Menu (Panel_ExitPopUp) and verify prompt icons (no PS4 OPTIONS icon on KBM/Xbox!)
+            HybridInput.ForcedStyleOverride = PromptDeviceStyle.KeyboardMouse;
+            HybridInput.PulseVirtualInput(10, 4);
+            yield return WaitUnscaled(1.2f);
+            PromptManager.RequestImmediateRefresh();
+            yield return null;
+            yield return CaptureBmpCoroutine("prompt_pause_kbm.bmp");
+
+            HybridInput.ForcedStyleOverride = PromptDeviceStyle.Xbox;
+            PromptManager.RequestImmediateRefresh();
+            yield return null;
+            yield return CaptureBmpCoroutine("prompt_pause_xbox.bmp");
+
+            // Resume from Pause Menu (Option = 10)
+            HybridInput.ForcedStyleOverride = PromptDeviceStyle.KeyboardMouse;
+            HybridInput.PulseVirtualInput(10, 4);
+            yield return WaitUnscaled(0.8f);
+
+            // Activate Stage 1 Tutorial1 panel directly to visually verify all Tutorial1 prompt icons
+            Transform tut1Tr = null;
+            Transform[] allTrs = UnityEngine.Object.FindObjectsOfType<Transform>();
+            if (allTrs != null)
+            {
+                for (int ti = 0; ti < allTrs.Length; ti++)
+                {
+                    Transform t = allTrs[ti];
+                    if (t != null && string.Equals(t.name, "Panel_Tutorial", StringComparison.OrdinalIgnoreCase))
+                    {
+                        for (int ci = 0; ci < t.childCount; ci++)
+                        {
+                            Transform ch = t.GetChild(ci);
+                            if (ch != null && string.Equals(ch.name, "Tutorial1", StringComparison.OrdinalIgnoreCase))
+                            {
+                                tut1Tr = ch;
+                                break;
+                            }
+                        }
+                        if (tut1Tr != null) break;
+                    }
+                }
+            }
+            if (tut1Tr != null && tut1Tr.gameObject != null)
+            {
+                tut1Tr.gameObject.SetActive(true);
+                yield return WaitUnscaled(1.2f);
+                HybridInput.ForcedStyleOverride = PromptDeviceStyle.KeyboardMouse;
+                PromptManager.RequestImmediateRefresh();
+                yield return null;
+                yield return CaptureBmpCoroutine("prompt_tutorial1_kbm.bmp");
+
+                HybridInput.ForcedStyleOverride = PromptDeviceStyle.Xbox;
+                PromptManager.RequestImmediateRefresh();
+                yield return null;
+                yield return CaptureBmpCoroutine("prompt_tutorial1_xbox.bmp");
+
+                tut1Tr.gameObject.SetActive(false);
+                yield return null;
+            }
 
             HybridInput.ForcedStyleOverride = null;
 
@@ -312,9 +390,7 @@ namespace KidoRecomp.Runtime
             {
                 string active = RuntimeBootstrap.CurrentSceneName;
                 if (!string.IsNullOrEmpty(active) &&
-                    !string.Equals(active, "OpenningPs4", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(active, "Loading", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(active, "InGameLoad", StringComparison.OrdinalIgnoreCase))
+                    active.StartsWith("Level_", StringComparison.OrdinalIgnoreCase))
                 {
                     yield break;
                 }

@@ -230,70 +230,104 @@ public static class AssemblyPatcher
         MethodDefinition getReady = gameSys.Methods.First(m => m.Name == "get_Ready");
         MethodDefinition getPause = gameSys.Methods.First(m => m.Name == "get_Pause");
         MethodDefinition getEventScene = gameSys.Methods.First(m => m.Name == "get_EventScene");
+        MethodDefinition getGui = gameSys.Methods.First(m => m.Name == "get_GUI");
+
+        TypeDefinition uguiSys = mod.GetType("Elen.uGUISystem")!;
+        MethodDefinition getEventGo = uguiSys.Methods.First(m => m.Name == "get_Event");
 
         TypeDefinition eventSceneSys = mod.GetType("Elen.EventSceneSystem")!;
         MethodDefinition isActived = eventSceneSys.Methods.First(m => m.Name == "IsActived");
 
-        TypeDefinition ueObj = mod.GetTypeReferences().FirstOrDefault(t => t.FullName == "UnityEngine.Object")?.Resolve();
         MethodReference opInequality = mod.GetMemberReferences()
             .OfType<MethodReference>()
             .First(m => m.Name == "op_Inequality" && m.DeclaringType.FullName == "UnityEngine.Object");
+        MethodReference getActiveSelf = mod.GetMemberReferences()
+            .OfType<MethodReference>()
+            .First(m => m.Name == "get_activeSelf" && m.DeclaringType.FullName == "UnityEngine.GameObject");
 
         TypeReference hybridInputType = new("KidoRecomp.Runtime", "HybridInput", mod, runtimeRef);
-        MethodReference updateInputRef = new("UpdateInput", mod.TypeSystem.Void, hybridInputType) { HasThis = false };
-        updateInputRef.Parameters.Add(new ParameterDefinition(new ArrayType(mod.TypeSystem.Boolean)));
-        updateInputRef.Parameters.Add(new ParameterDefinition(new ArrayType(mod.TypeSystem.Boolean)));
-        updateInputRef.Parameters.Add(new ParameterDefinition(mod.TypeSystem.Boolean));
+        MethodReference updateInputExRef = new("UpdateInputEx", mod.TypeSystem.Void, hybridInputType) { HasThis = false };
+        updateInputExRef.Parameters.Add(new ParameterDefinition(new ArrayType(mod.TypeSystem.Boolean)));
+        updateInputExRef.Parameters.Add(new ParameterDefinition(new ArrayType(mod.TypeSystem.Boolean)));
+        updateInputExRef.Parameters.Add(new ParameterDefinition(mod.TypeSystem.Int32));
 
-        // Rewrite Update() cleanly:
-        // bool isGameplayActive = (GameSystem.Get() != null) && GameSystem.Get().Ready && !GameSystem.Get().Pause && !GameSystem.Get().EventScene.IsActived();
-        // HybridInput.UpdateInput(this.m_curr_pressed, this.m_prev_pressed, isGameplayActive);
+        // Rewrite Update() with exact 5-state context classification:
+        // 0 = Menu / Opening (GameSystem == null || !Ready)
+        // 1 = Active Gameplay (Ready && !Pause && !EventScene.IsActived())
+        // 2 = Paused (Ready && Pause)
+        // 3 = In-Stage Story Cutscene (EventScene.IsActived() && GUI.Event.activeSelf)
+        // 4 = In-Stage Tutorial Popup (EventScene.IsActived() && !GUI.Event.activeSelf)
         update.Body.Instructions.Clear();
         update.Body.Variables.Clear();
         update.Body.ExceptionHandlers.Clear();
         update.Body.InitLocals = true;
 
-        VariableDefinition locActive = new(mod.TypeSystem.Boolean);
-        update.Body.Variables.Add(locActive);
+        VariableDefinition locState = new(mod.TypeSystem.Int32);
+        update.Body.Variables.Add(locState);
 
         ILProcessor il = update.Body.GetILProcessor();
-        Instruction lblFalse = il.Create(OpCodes.Ldc_I4_0);
-        Instruction lblStore = il.Create(OpCodes.Stloc_0);
+        Instruction lblCheckEvent = il.Create(OpCodes.Call, getGameSys);
+        Instruction lblEventActive = il.Create(OpCodes.Ldc_I4_4);
+        Instruction lblCall = il.Create(OpCodes.Ldarg_0);
 
-        // if (GameSystem.Get() != null)
+        // if (GameSystem.Get() == null || !GameSystem.Get().Ready) -> locState = 0
         il.Append(il.Create(OpCodes.Call, getGameSys));
         il.Append(il.Create(OpCodes.Ldnull));
         il.Append(il.Create(OpCodes.Call, opInequality));
-        il.Append(il.Create(OpCodes.Brfalse_S, lblFalse));
+        il.Append(il.Create(OpCodes.Brfalse, lblCall));
 
-        // && GameSystem.Get().Ready
         il.Append(il.Create(OpCodes.Call, getGameSys));
         il.Append(il.Create(OpCodes.Callvirt, getReady));
-        il.Append(il.Create(OpCodes.Brfalse_S, lblFalse));
+        il.Append(il.Create(OpCodes.Brfalse, lblCall));
 
-        // && !GameSystem.Get().Pause
+        // if (GameSystem.Get().Pause) -> locState = 2
         il.Append(il.Create(OpCodes.Call, getGameSys));
         il.Append(il.Create(OpCodes.Callvirt, getPause));
-        il.Append(il.Create(OpCodes.Brtrue_S, lblFalse));
+        il.Append(il.Create(OpCodes.Brfalse, lblCheckEvent));
+        il.Append(il.Create(OpCodes.Ldc_I4_2));
+        il.Append(il.Create(OpCodes.Stloc_0));
+        il.Append(il.Create(OpCodes.Br, lblCall));
 
-        // && !GameSystem.Get().EventScene.IsActived()
-        il.Append(il.Create(OpCodes.Call, getGameSys));
+        // if (!GameSystem.Get().EventScene.IsActived()) -> locState = 1
+        il.Append(lblCheckEvent);
         il.Append(il.Create(OpCodes.Callvirt, getEventScene));
         il.Append(il.Create(OpCodes.Callvirt, isActived));
-        il.Append(il.Create(OpCodes.Ldc_I4_0));
-        il.Append(il.Create(OpCodes.Ceq));
-        il.Append(il.Create(OpCodes.Br_S, lblStore));
+        il.Append(il.Create(OpCodes.Brtrue, lblEventActive));
+        il.Append(il.Create(OpCodes.Ldc_I4_1));
+        il.Append(il.Create(OpCodes.Stloc_0));
+        il.Append(il.Create(OpCodes.Br, lblCall));
 
-        il.Append(lblFalse);
-        il.Append(lblStore);
+        // EventScene is active: default locState = 4 (Tutorial), upgrade to 3 (Cutscene) if GUI.Event.activeSelf
+        il.Append(lblEventActive);
+        il.Append(il.Create(OpCodes.Stloc_0));
 
-        // HybridInput.UpdateInput(this.m_curr_pressed, this.m_prev_pressed, isGameplayActive);
-        il.Append(il.Create(OpCodes.Ldarg_0));
+        il.Append(il.Create(OpCodes.Call, getGameSys));
+        il.Append(il.Create(OpCodes.Callvirt, getGui));
+        il.Append(il.Create(OpCodes.Brfalse, lblCall));
+
+        il.Append(il.Create(OpCodes.Call, getGameSys));
+        il.Append(il.Create(OpCodes.Callvirt, getGui));
+        il.Append(il.Create(OpCodes.Callvirt, getEventGo));
+        il.Append(il.Create(OpCodes.Ldnull));
+        il.Append(il.Create(OpCodes.Call, opInequality));
+        il.Append(il.Create(OpCodes.Brfalse, lblCall));
+
+        il.Append(il.Create(OpCodes.Call, getGameSys));
+        il.Append(il.Create(OpCodes.Callvirt, getGui));
+        il.Append(il.Create(OpCodes.Callvirt, getEventGo));
+        il.Append(il.Create(OpCodes.Callvirt, getActiveSelf));
+        il.Append(il.Create(OpCodes.Brfalse, lblCall));
+
+        il.Append(il.Create(OpCodes.Ldc_I4_3));
+        il.Append(il.Create(OpCodes.Stloc_0));
+
+        // HybridInput.UpdateInputEx(this.m_curr_pressed, this.m_prev_pressed, locState);
+        il.Append(lblCall);
         il.Append(il.Create(OpCodes.Ldfld, currField));
         il.Append(il.Create(OpCodes.Ldarg_0));
         il.Append(il.Create(OpCodes.Ldfld, prevField));
         il.Append(il.Create(OpCodes.Ldloc_0));
-        il.Append(il.Create(OpCodes.Call, updateInputRef));
+        il.Append(il.Create(OpCodes.Call, updateInputExRef));
         il.Append(il.Create(OpCodes.Ret));
     }
 

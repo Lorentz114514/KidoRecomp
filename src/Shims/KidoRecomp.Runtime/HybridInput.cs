@@ -28,6 +28,13 @@ namespace KidoRecomp.Runtime
         private const int IDX_FUNCTION = 21; // Equip / Delete Save in menus
         private const int IDX_CHEAT = 22;
 
+        // Context states passed by patched Elen.InputManager.Update():
+        public const int CTX_MENU_OR_OPENING = 0;
+        public const int CTX_GAMEPLAY = 1;
+        public const int CTX_PAUSED = 2;
+        public const int CTX_CUTSCENE = 3;
+        public const int CTX_TUTORIAL = 4;
+
         private const short STICK_DEADZONE = 11500; // ~0.35 of 32767
         private const byte TRIGGER_DEADZONE = 76;   // ~0.30 of 255
 
@@ -40,6 +47,7 @@ namespace KidoRecomp.Runtime
         private static Vector3 _lastMousePos;
         private static bool _mousePosInitialized;
         private static readonly int[] _simulatedPulseFrames = new int[23];
+        private static int _lastLoggedContextState = -1;
 
         public static PromptDeviceStyle EffectivePromptStyle
         {
@@ -132,7 +140,19 @@ namespace KidoRecomp.Runtime
 
         public static void UpdateInput(bool[] currPressed, bool[] prevPressed, bool isGameplayActive)
         {
+            UpdateInputEx(currPressed, prevPressed, isGameplayActive ? CTX_GAMEPLAY : CTX_MENU_OR_OPENING);
+        }
+
+        public static void UpdateInputEx(bool[] currPressed, bool[] prevPressed, int contextState)
+        {
+            bool isGameplayActive = (contextState == CTX_GAMEPLAY);
             IsGameplayContextActive = isGameplayActive;
+
+            if (contextState != _lastLoggedContextState)
+            {
+                _lastLoggedContextState = contextState;
+                RecompLog.Info("Input context state -> " + contextState);
+            }
 
             if (currPressed == null || prevPressed == null) return;
             int len = currPressed.Length < 23 ? currPressed.Length : 23;
@@ -303,55 +323,109 @@ namespace KidoRecomp.Runtime
                 UsingController = false;
             }
 
-            // Menu / Pause / Cutscene disambiguation:
-            if (isGameplayActive)
-            {
-                if (escPressed || Input.GetKey(KeyCode.Tab))
-                {
-                    currPressed[IDX_OPTION] = true;
-                    UsingController = false;
-                }
-                if (enterPressed)
-                {
-                    currPressed[IDX_SUBMIT] = true;
-                    UsingController = false;
-                }
-            }
-            else
-            {
-                if (enterPressed || Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.J))
-                {
-                    currPressed[IDX_SUBMIT] = true;
-                    currPressed[IDX_OPTION] = true;
-                    UsingController = false;
-                }
-                if (escPressed || Input.GetKey(KeyCode.Backspace))
-                {
-                    currPressed[IDX_CANCEL] = true;
-                    UsingController = false;
-                }
-                if (Input.GetKey(KeyCode.Tab))
-                {
-                    currPressed[IDX_OPTION] = true;
-                    UsingController = false;
-                }
-            }
-
             if (Input.GetKey(KeyCode.F) || Input.GetKey(KeyCode.Delete))
             {
                 currPressed[IDX_FUNCTION] = true;
                 UsingController = false;
             }
 
-            // Configurable Combat Bindings
-            if (AnyKeyHeld(RecompConfig.AttackKeys, isGameplayActive)) { currPressed[IDX_CROSS] = true; UsingController = false; }
-            if (AnyKeyHeld(RecompConfig.Skill1Keys, isGameplayActive)) { currPressed[IDX_SQUARE] = true; UsingController = false; }
-            if (AnyKeyHeld(RecompConfig.Skill2Keys, isGameplayActive)) { currPressed[IDX_TRIANGLE] = true; UsingController = false; }
-            if (AnyKeyHeld(RecompConfig.Skill3Keys, isGameplayActive)) { currPressed[IDX_CIRCLE] = true; UsingController = false; }
-            if (AnyKeyHeld(RecompConfig.Skill4Keys, isGameplayActive)) { currPressed[IDX_L1] = true; UsingController = false; }
-            if (AnyKeyHeld(RecompConfig.DashKeys, isGameplayActive)) { currPressed[IDX_R1] = true; UsingController = false; }
-            if (AnyKeyHeld(RecompConfig.Weapon1Keys, isGameplayActive)) { currPressed[IDX_L2] = true; UsingController = false; }
-            if (AnyKeyHeld(RecompConfig.Weapon2Keys, isGameplayActive)) { currPressed[IDX_R2] = true; UsingController = false; }
+            // 3. State-specific Keyboard & Mouse disambiguation:
+            switch (contextState)
+            {
+                case CTX_GAMEPLAY:
+                    if (escPressed || Input.GetKey(KeyCode.Tab))
+                    {
+                        currPressed[IDX_OPTION] = true;
+                        currPressed[IDX_CANCEL] = true;
+                        UsingController = false;
+                    }
+                    if (enterPressed)
+                    {
+                        currPressed[IDX_SUBMIT] = true;
+                        UsingController = false;
+                    }
+                    if (AnyKeyHeld(RecompConfig.AttackKeys, allowMouseButtons: true)) { currPressed[IDX_CROSS] = true; UsingController = false; }
+                    if (AnyKeyHeld(RecompConfig.Skill1Keys, allowMouseButtons: true)) { currPressed[IDX_SQUARE] = true; UsingController = false; }
+                    if (AnyKeyHeld(RecompConfig.Skill2Keys, allowMouseButtons: true)) { currPressed[IDX_TRIANGLE] = true; UsingController = false; }
+                    if (AnyKeyHeld(RecompConfig.Skill3Keys, allowMouseButtons: true)) { currPressed[IDX_CIRCLE] = true; UsingController = false; }
+                    if (AnyKeyHeld(RecompConfig.Skill4Keys, allowMouseButtons: true)) { currPressed[IDX_L1] = true; UsingController = false; }
+                    if (AnyKeyHeld(RecompConfig.DashKeys, allowMouseButtons: true)) { currPressed[IDX_R1] = true; UsingController = false; }
+                    if (AnyKeyHeld(RecompConfig.Weapon1Keys, allowMouseButtons: true)) { currPressed[IDX_L2] = true; UsingController = false; }
+                    if (AnyKeyHeld(RecompConfig.Weapon2Keys, allowMouseButtons: true)) { currPressed[IDX_R2] = true; UsingController = false; }
+                    break;
+
+                case CTX_PAUSED:
+                    // Pause Menu (Panel_ExitPopUp): Submit=0 selects item, Option=10 resumes game
+                    if (enterPressed || Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.J))
+                    {
+                        currPressed[IDX_SUBMIT] = true;
+                        UsingController = false;
+                    }
+                    if (escPressed || Input.GetKey(KeyCode.Backspace) || Input.GetKey(KeyCode.Tab))
+                    {
+                        currPressed[IDX_OPTION] = true;
+                        currPressed[IDX_CANCEL] = true;
+                        UsingController = false;
+                    }
+                    break;
+
+                case CTX_CUTSCENE:
+                    // In-Stage Story Cutscene: Esc/Tab triggers Option=10 to skip; Click/J/Enter/Space advances dialogue
+                    if (escPressed || Input.GetKey(KeyCode.Tab))
+                    {
+                        currPressed[IDX_OPTION] = true;
+                        UsingController = false;
+                    }
+                    if (enterPressed || Input.GetKey(KeyCode.Space))
+                    {
+                        currPressed[IDX_SUBMIT] = true;
+                        currPressed[IDX_CROSS] = true;
+                        UsingController = false;
+                    }
+                    if (AnyKeyHeld(RecompConfig.AttackKeys, allowMouseButtons: true))
+                    {
+                        currPressed[IDX_CROSS] = true;
+                        UsingController = false;
+                    }
+                    break;
+
+                case CTX_TUTORIAL:
+                    // In-Stage Tutorial Popup (Tutorial1..5): closes on DEFAULT_ATTACK (IDX_CROSS = 2).
+                    // Allow AttackKeys (Mouse0 Left-Click / J) AND Enter / Space / Esc to close cleanly.
+                    if (AnyKeyHeld(RecompConfig.AttackKeys, allowMouseButtons: true) ||
+                        enterPressed ||
+                        Input.GetKey(KeyCode.Space) ||
+                        escPressed ||
+                        Input.GetKey(KeyCode.Backspace))
+                    {
+                        currPressed[IDX_CROSS] = true;
+                        currPressed[IDX_SUBMIT] = true;
+                        UsingController = false;
+                    }
+                    break;
+
+                case CTX_MENU_OR_OPENING:
+                default:
+                    bool isOpening = string.Equals(RuntimeBootstrap.CurrentSceneName, "OpenningPs4", StringComparison.OrdinalIgnoreCase);
+                    if (enterPressed || Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.J))
+                    {
+                        currPressed[IDX_SUBMIT] = true;
+                        if (isOpening) currPressed[IDX_OPTION] = true;
+                        UsingController = false;
+                    }
+                    if (escPressed || Input.GetKey(KeyCode.Backspace))
+                    {
+                        currPressed[IDX_CANCEL] = true;
+                        currPressed[IDX_OPTION] = true;
+                        UsingController = false;
+                    }
+                    if (Input.GetKey(KeyCode.Tab))
+                    {
+                        currPressed[IDX_OPTION] = true;
+                        UsingController = false;
+                    }
+                    break;
+            }
 
             for (int i = 0; i < len && i < _simulatedPulseFrames.Length; i++)
             {

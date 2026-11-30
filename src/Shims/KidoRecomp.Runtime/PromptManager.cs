@@ -27,6 +27,7 @@ namespace KidoRecomp.Runtime
             public Image Component;
             public PromptSlotType Slot;
             public bool IsMenuContext;
+            public bool IsTutorialClosePrompt;
         }
 
         private static readonly List<TrackedImage> Tracked = new List<TrackedImage>(32);
@@ -93,21 +94,23 @@ namespace KidoRecomp.Runtime
 
                 PromptSlotType slot = ClassifySpriteName(baseSprite.name);
                 if (slot == PromptSlotType.None) continue;
-                if (IsDecorativeOnly(img.transform)) continue;
 
-                if (slot == PromptSlotType.Cross && _origPsCross == null) _origPsCross = baseSprite;
+                if ((slot == PromptSlotType.Cross && baseSprite.name == "Btn_Cross") && _origPsCross == null) _origPsCross = baseSprite;
                 if ((slot == PromptSlotType.Sphere && baseSprite.name == "Btn_Sphere") && _origPsSphere == null) _origPsSphere = baseSprite;
 
                 bool isMenu = DetermineIsMenuContext(img.transform);
+                bool isTutorialClose = !isMenu && string.Equals(img.gameObject.name, "CrossIcon", StringComparison.OrdinalIgnoreCase);
+
                 TrackedImage ti = new TrackedImage
                 {
                     Component = img,
                     Slot = slot,
-                    IsMenuContext = isMenu
+                    IsMenuContext = isMenu,
+                    IsTutorialClosePrompt = isTutorialClose
                 };
                 Tracked.Add(ti);
 
-                Sprite target = ResolveOverrideSprite(slot, isMenu, style, swap);
+                Sprite target = ResolveOverrideSprite(slot, isMenu, isTutorialClose, style, swap);
                 if (img.overrideSprite != target)
                 {
                     img.overrideSprite = target;
@@ -126,7 +129,7 @@ namespace KidoRecomp.Runtime
                     continue;
                 }
 
-                Sprite target = ResolveOverrideSprite(ti.Slot, ti.IsMenuContext, style, swap);
+                Sprite target = ResolveOverrideSprite(ti.Slot, ti.IsMenuContext, ti.IsTutorialClosePrompt, style, swap);
                 if (ti.Component.overrideSprite != target)
                 {
                     ti.Component.overrideSprite = target;
@@ -141,15 +144,16 @@ namespace KidoRecomp.Runtime
             switch (spriteName)
             {
                 case "Btn_Cross":
+                case "Btn4": // KolorUI2 Cross (Confirm in SaveInfoPopUp)
                     return PromptSlotType.Cross;
                 case "Btn_Sphere":
-                case "Btn2": // KolorUI2 HUD Circle (Skill 3 / Cancel)
+                case "Btn2": // KolorUI2 Circle (HUD Skill 3 / Cancel in SaveInfoPopUp)
                     return PromptSlotType.Sphere;
                 case "Btn_Square":
-                case "Btn4": // KolorUI2 Square
+                case "Btn3": // KolorUI2 Square
                     return PromptSlotType.Square;
                 case "Btn_Triangle":
-                case "Btn1": // KolorUI2 HUD Triangle (Skill 2)
+                case "Btn1": // KolorUI2 Triangle (HUD Skill 2)
                     return PromptSlotType.Triangle;
                 case "Btn_L1":
                     return PromptSlotType.L1;
@@ -168,33 +172,28 @@ namespace KidoRecomp.Runtime
             }
         }
 
-        private static bool IsDecorativeOnly(Transform tr)
-        {
-            Transform cur = tr;
-            for (int d = 0; d < 4 && cur != null; d++)
-            {
-                string n = cur.name;
-                if (!string.IsNullOrEmpty(n) && ContainsIgnoreCase(n, "TypoDeco"))
-                {
-                    return true;
-                }
-                cur = cur.parent;
-            }
-            return false;
-        }
-
         private static bool DetermineIsMenuContext(Transform tr)
         {
             string scene = RuntimeBootstrap.CurrentSceneName ?? string.Empty;
             bool inGameplayStage = scene.StartsWith("Level_", StringComparison.OrdinalIgnoreCase);
 
-            // Walk ancestor chain to see if inside a menu/popup/pause/cutscene-skip/tutorial-close overlay
+            // Walk ancestor chain from leaf upward: Tutorial1..5 and HUD use real combat bindings;
+            // Pause/Popup/Save/Skip/Menu panels use Menu navigation bindings.
             Transform cur = tr;
             for (int depth = 0; depth < 10 && cur != null; depth++)
             {
                 string n = cur.name;
                 if (!string.IsNullOrEmpty(n))
                 {
+                    if (ContainsIgnoreCase(n, "Tutorial") ||
+                        ContainsIgnoreCase(n, "Hud") ||
+                        ContainsIgnoreCase(n, "Btn_Skill") ||
+                        ContainsIgnoreCase(n, "Action") ||
+                        ContainsIgnoreCase(n, "Quick"))
+                    {
+                        return false;
+                    }
+
                     if (ContainsIgnoreCase(n, "Popup") ||
                         ContainsIgnoreCase(n, "Pause") ||
                         ContainsIgnoreCase(n, "Menu") ||
@@ -208,17 +207,9 @@ namespace KidoRecomp.Runtime
                         ContainsIgnoreCase(n, "Select") ||
                         ContainsIgnoreCase(n, "CodeGear") ||
                         ContainsIgnoreCase(n, "Inven") ||
-                        ContainsIgnoreCase(n, "Tutorial"))
+                        ContainsIgnoreCase(n, "Event"))
                     {
                         return true;
-                    }
-
-                    if (ContainsIgnoreCase(n, "Hud") ||
-                        ContainsIgnoreCase(n, "Btn_Skill") ||
-                        ContainsIgnoreCase(n, "Action") ||
-                        ContainsIgnoreCase(n, "Quick"))
-                    {
-                        return false;
                     }
                 }
                 cur = cur.parent;
@@ -232,9 +223,9 @@ namespace KidoRecomp.Runtime
             return haystack.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
-        private static Sprite ResolveOverrideSprite(PromptSlotType slot, bool isMenu, PromptDeviceStyle style, bool swapConfirmCancel)
+        private static Sprite ResolveOverrideSprite(PromptSlotType slot, bool isMenu, bool isTutorialClosePrompt, PromptDeviceStyle style, bool swapConfirmCancel)
         {
-            // Apply Confirm/Cancel slot swap in Menu UI for Controller styles
+            // Apply Confirm/Cancel slot swap in Menu UI for Controller styles (never on Tutorial close, which listens to IDX_CROSS)
             PromptSlotType effectiveSlot = slot;
             if (isMenu && swapConfirmCancel && style != PromptDeviceStyle.KeyboardMouse)
             {
@@ -258,6 +249,10 @@ namespace KidoRecomp.Runtime
 
                 case PromptDeviceStyle.KeyboardMouse:
                 default:
+                    if (isTutorialClosePrompt && slot == PromptSlotType.Cross)
+                    {
+                        return PromptSpriteGenerator.GetKeyboardKeySprite(KeyCode.Return, wideSlot2x1: false);
+                    }
                     return ResolveKeyboardMouseSprite(slot, isMenu);
             }
         }
