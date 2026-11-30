@@ -116,9 +116,6 @@ KidoRecomp/
 dotnet publish src/KidoRecomp/KidoRecomp.csproj -c Release -r win-x64 --self-contained true -o dist
 ```
 
-> [!TIP]
-> **GitHub 自动发版说明**：仓库内置了 `.github/workflows/ci-release.yml` 工作流。推送至 GitHub 后，只需创建并推送以 `v` 开头的版本标签（例如 `v1.0.0`），GitHub Actions 便会自动将 `recomplauncher.json` 中的 `"repo"` 字段替换为您的实际 `<用户名>/<仓库名>`，进行零侵权资产合规检查，并自动打包上传 `KidoRecomp-win-x64.zip` 至 GitHub Releases。
-
 ---
 
 ## 致谢与开源协议
