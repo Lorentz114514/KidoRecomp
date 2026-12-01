@@ -94,7 +94,11 @@
         "Key/Skill4": "Alpha4|K",
         "Key/Dash": "Space|L",
         "Key/Weapon1": "Q",
-        "Key/Weapon2": "E"
+        "Key/Weapon2": "E",
+        "Trainer/Enabled": "true",
+        "Trainer/GodMode": "false",
+        "Trainer/InfiniteSkills": "false",
+        "Trainer/UnlockAllWeapons": "false"
       }
     }
   ],
@@ -235,6 +239,50 @@
         "Key/Weapon1": "Q",
         "Key/Weapon2": "E"
       }
+    },
+    {
+      "id": "trainer_enabled",
+      "label": "In-Game Trainer Overlay (F1)",
+      "group": "Cheats",
+      "help": "Allows opening the built-in Trainer overlay menu on F1 (or Insert) and using F2-F9 cheat hotkeys in-game.",
+      "choices": [
+        { "label": "Enabled (Press F1 in-game)", "set": { "Trainer/Enabled": "true" } },
+        { "label": "Disabled", "set": { "Trainer/Enabled": "false" } }
+      ],
+      "defaults": { "Trainer/Enabled": "true" }
+    },
+    {
+      "id": "cheat_godmode",
+      "label": "Start with God Mode",
+      "group": "Cheats",
+      "help": "Automatically enables God Mode (infinite HP and knockback/stagger immunity) on launch.",
+      "choices": [
+        { "label": "Off", "set": { "Trainer/GodMode": "false" } },
+        { "label": "On", "set": { "Trainer/GodMode": "true" } }
+      ],
+      "defaults": { "Trainer/GodMode": "false" }
+    },
+    {
+      "id": "cheat_skills",
+      "label": "Start with Zero Cooldown & Infinite SP",
+      "group": "Cheats",
+      "help": "Automatically enables zero skill cooldowns and permanently full Special Gauge (SP) on launch.",
+      "choices": [
+        { "label": "Off", "set": { "Trainer/InfiniteSkills": "false" } },
+        { "label": "On", "set": { "Trainer/InfiniteSkills": "true" } }
+      ],
+      "defaults": { "Trainer/InfiniteSkills": "false" }
+    },
+    {
+      "id": "cheat_weapons",
+      "label": "Start with All Weapons Unlocked",
+      "group": "Cheats",
+      "help": "Allows switching freely between Axe, Hammer (Q / L2), and Gun (E / R2) in every stage from the start.",
+      "choices": [
+        { "label": "Off", "set": { "Trainer/UnlockAllWeapons": "false" } },
+        { "label": "On", "set": { "Trainer/UnlockAllWeapons": "true" } }
+      ],
+      "defaults": { "Trainer/UnlockAllWeapons": "false" }
     }
   ],
   "actions": [

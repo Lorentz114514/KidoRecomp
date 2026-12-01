@@ -93,5 +93,11 @@ public sealed class IniFile
         Dash=Space|L
         Weapon1=Q
         Weapon2=E
+
+        [Trainer]
+        Enabled=true
+        GodMode=false
+        InfiniteSkills=false
+        UnlockAllWeapons=false
         """;
 }

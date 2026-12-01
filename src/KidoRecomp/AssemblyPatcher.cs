@@ -58,6 +58,9 @@ public static class AssemblyPatcher
         //    and prevent GameSystem.<TrophyValidate> from ever wiping MissionData
         PatchTrophySafety(mod);
 
+        // 6. Inject optional In-Game Trainer hooks (GodMode, NoCooldown, InfiniteSP, DamageMultiplier, AllWeapons)
+        PatchTrainerHooks(mod, runtimeRef);
+
         string tmpPath = asmCSharpPath + ".patched";
         asm.Write(tmpPath);
         File.Move(tmpPath, asmCSharpPath, overwrite: true);
@@ -425,6 +428,149 @@ public static class AssemblyPatcher
                         il.InsertAfter(moveNext.Body.Instructions[i], il.Create(OpCodes.Ldc_I4_0));
                         break;
                     }
+                }
+            }
+        }
+    }
+
+    private static void PatchTrainerHooks(ModuleDefinition mod, AssemblyNameReference runtimeRef)
+    {
+        TypeReference trainerType = new("KidoRecomp.Runtime", "TrainerState", mod, runtimeRef);
+        MethodReference getGodMode = new("get_GodMode", mod.TypeSystem.Boolean, trainerType) { HasThis = false };
+        MethodReference getNoCooldown = new("get_NoCooldown", mod.TypeSystem.Boolean, trainerType) { HasThis = false };
+        MethodReference getInfiniteSp = new("get_InfiniteSp", mod.TypeSystem.Boolean, trainerType) { HasThis = false };
+        MethodReference shouldHealKido = new("ShouldHealKido", mod.TypeSystem.Boolean, trainerType) { HasThis = false };
+        MethodReference consumeRefresh = new("ConsumePendingAbilityRefresh", mod.TypeSystem.Boolean, trainerType) { HasThis = false };
+
+        MethodReference scaleDmgRef = new("ScalePlayerDamageRef", mod.TypeSystem.Void, trainerType) { HasThis = false };
+        scaleDmgRef.Parameters.Add(new ParameterDefinition(new ByReferenceType(mod.TypeSystem.Int32)));
+
+        MethodReference getEffStage = new("GetEffectiveWeaponStage", mod.TypeSystem.Int32, trainerType) { HasThis = false };
+        getEffStage.Parameters.Add(new ParameterDefinition(mod.TypeSystem.Int32));
+
+        TypeDefinition kidoType = mod.GetType("Elen.Kido");
+        TypeDefinition actorType = mod.GetType("Elen.Actor");
+        TypeDefinition weaponCtrlType = mod.GetType("Elen.WeaponController");
+        TypeDefinition aiCommonType = mod.GetType("Elen.AICommonEventSystem");
+        TypeDefinition kbEventType = mod.GetType("KeyboardEventSystem");
+
+        // 1. Elen.Actor::get_IsIgnoreHitIntersect() -> true when (this is Kido) && TrainerState.GodMode
+        MethodDefinition getIgnoreHit = actorType?.Methods.FirstOrDefault(m => m.Name == "get_IsIgnoreHitIntersect");
+        if (getIgnoreHit != null && kidoType != null && getIgnoreHit.Body.Instructions.Count > 0)
+        {
+            ILProcessor il = getIgnoreHit.Body.GetILProcessor();
+            Instruction origFirst = getIgnoreHit.Body.Instructions[0];
+            il.InsertBefore(origFirst, il.Create(OpCodes.Ldarg_0));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Isinst, kidoType));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Brfalse, origFirst));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Call, getGodMode));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Brfalse, origFirst));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Ldc_I4_1));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Ret));
+        }
+
+        // 2a. Elen.Kido::OnHitted(Actor&, DamageProperty&) -> return true immediately if TrainerState.GodMode
+        MethodDefinition kidoOnHitted = kidoType?.Methods.FirstOrDefault(m => m.Name == "OnHitted");
+        if (kidoOnHitted != null && kidoOnHitted.Body.Instructions.Count > 0)
+        {
+            ILProcessor il = kidoOnHitted.Body.GetILProcessor();
+            Instruction origFirst = kidoOnHitted.Body.Instructions[0];
+            il.InsertBefore(origFirst, il.Create(OpCodes.Call, getGodMode));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Brfalse, origFirst));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Ldc_I4_1));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Ret));
+        }
+
+        // 2b. Elen.Kido::OnUpdate() -> instant heal / lock HP full + refresh CodeGear abilities when requested
+        MethodDefinition kidoOnUpdate = kidoType?.Methods.FirstOrDefault(m => m.Name == "OnUpdate");
+        MethodDefinition kidoHpRecov = kidoType?.Methods.FirstOrDefault(m => m.Name == "OnHpRecovery");
+        MethodDefinition kidoRefreshAbil = kidoType?.Methods.FirstOrDefault(m => m.Name == "OnRefreshItemAbility");
+        if (kidoOnUpdate != null && kidoHpRecov != null && kidoRefreshAbil != null && kidoOnUpdate.Body.Instructions.Count > 0)
+        {
+            ILProcessor il = kidoOnUpdate.Body.GetILProcessor();
+            Instruction origFirst = kidoOnUpdate.Body.Instructions[0];
+            Instruction checkRefresh = il.Create(OpCodes.Call, consumeRefresh);
+
+            il.InsertBefore(origFirst, il.Create(OpCodes.Call, shouldHealKido));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Brfalse, checkRefresh));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Ldarg_0));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Ldc_I4, 999999));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Call, kidoHpRecov));
+
+            il.InsertBefore(origFirst, checkRefresh);
+            il.InsertBefore(origFirst, il.Create(OpCodes.Brfalse, origFirst));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Ldarg_0));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Call, kidoRefreshAbil));
+        }
+
+        // 3. Elen.WeaponController::UpdateCoolTime(Single delta) -> NoCooldown (delta = -1f) + InfiniteSp (ChargeGauge(999999))
+        MethodDefinition updateCool = weaponCtrlType?.Methods.FirstOrDefault(m => m.Name == "UpdateCoolTime");
+        MethodDefinition chargeGauge = weaponCtrlType?.Methods.FirstOrDefault(m => m.Name == "ChargeGauge");
+        if (updateCool != null && chargeGauge != null && updateCool.Parameters.Count == 1 && updateCool.Body.Instructions.Count > 0)
+        {
+            ILProcessor il = updateCool.Body.GetILProcessor();
+            Instruction origFirst = updateCool.Body.Instructions[0];
+            Instruction checkSp = il.Create(OpCodes.Call, getInfiniteSp);
+
+            il.InsertBefore(origFirst, il.Create(OpCodes.Call, getNoCooldown));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Brfalse, checkSp));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Ldc_R4, -1.0f));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Starg_S, updateCool.Parameters[0]));
+
+            il.InsertBefore(origFirst, checkSp);
+            il.InsertBefore(origFirst, il.Create(OpCodes.Brfalse, origFirst));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Ldarg_0));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Ldc_I4, 999999));
+            il.InsertBefore(origFirst, il.Create(OpCodes.Call, chargeGauge));
+        }
+
+        // 4. Elen.AICommonEventSystem::CalcDamage(Actor&, DamageProperty&, Boolean&, Int32&) -> scale damage when loc.1 (Kido) != null
+        MethodDefinition calcDmg = aiCommonType?.Methods.FirstOrDefault(m => m.Name == "CalcDamage");
+        MethodReference opInequality = mod.GetMemberReferences()
+            .OfType<MethodReference>()
+            .FirstOrDefault(m => m.Name == "op_Inequality" && m.DeclaringType.FullName == "UnityEngine.Object");
+        if (calcDmg != null && opInequality != null && calcDmg.Parameters.Count == 4 && calcDmg.Body.Variables.Count >= 2)
+        {
+            Instruction lastIns = calcDmg.Body.Instructions.LastOrDefault();
+            if (lastIns != null && lastIns.OpCode == OpCodes.Ret)
+            {
+                ILProcessor il = calcDmg.Body.GetILProcessor();
+                Instruction newRet = il.Create(OpCodes.Ret);
+
+                // Mutate existing Ret in-place so all branch targets landing on lastIns enter our check
+                lastIns.OpCode = OpCodes.Ldnull;
+                lastIns.Operand = null;
+
+                Instruction c1 = il.Create(OpCodes.Ldloc_1);
+                Instruction c2 = il.Create(OpCodes.Call, opInequality);
+                Instruction c3 = il.Create(OpCodes.Brfalse, newRet);
+                Instruction c4 = il.Create(OpCodes.Ldarg_S, calcDmg.Parameters[3]);
+                Instruction c5 = il.Create(OpCodes.Call, scaleDmgRef);
+
+                il.InsertAfter(lastIns, c1);
+                il.InsertAfter(c1, c2);
+                il.InsertAfter(c2, c3);
+                il.InsertAfter(c3, c4);
+                il.InsertAfter(c4, c5);
+                il.InsertAfter(c5, newRet);
+            }
+        }
+
+        // 5. KeyboardEventSystem::Update() -> allow Hammer/Gun switching in any stage when TrainerState.UnlockAllWeapons is active
+        MethodDefinition kbUpdate = kbEventType?.Methods.FirstOrDefault(m => m.Name == "Update");
+        if (kbUpdate != null)
+        {
+            ILProcessor il = kbUpdate.Body.GetILProcessor();
+            for (int i = 0; i < kbUpdate.Body.Instructions.Count; i++)
+            {
+                Instruction ins = kbUpdate.Body.Instructions[i];
+                if (ins.OpCode == OpCodes.Ldfld &&
+                    ins.Operand is FieldReference fr &&
+                    fr.Name == "m_have_stage")
+                {
+                    Instruction callStage = il.Create(OpCodes.Call, getEffStage);
+                    il.InsertAfter(ins, callStage);
+                    i++;
                 }
             }
         }

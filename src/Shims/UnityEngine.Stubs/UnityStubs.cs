@@ -68,6 +68,7 @@ namespace UnityEngine
         public Transform transform => null;
         public bool activeSelf => true;
         public void SetActive(bool value) { }
+        public Component AddComponent(Type componentType) => null;
         public T AddComponent<T>() where T : Component => default(T);
         public T GetComponent<T>() => default(T);
         public static GameObject Find(string name) => null;
@@ -76,9 +77,22 @@ namespace UnityEngine
     public class Transform : Component
     {
         public Transform parent { get; set; }
+        public Vector3 localScale { get; set; }
         public int childCount => 0;
         public Transform GetChild(int index) => null;
+        public void SetParent(Transform parent) { }
+        public void SetParent(Transform parent, bool worldPositionStays) { }
         public void SetAsLastSibling() { }
+    }
+
+    public class RectTransform : Transform
+    {
+        public Vector2 anchorMin { get; set; }
+        public Vector2 anchorMax { get; set; }
+        public Vector2 anchoredPosition { get; set; }
+        public Vector3 anchoredPosition3D { get; set; }
+        public Vector2 sizeDelta { get; set; }
+        public Vector2 pivot { get; set; }
     }
 
     public struct Vector2

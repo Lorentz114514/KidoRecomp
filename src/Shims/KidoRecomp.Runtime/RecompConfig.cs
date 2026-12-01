@@ -98,6 +98,10 @@ namespace KidoRecomp.Runtime
         public static bool VibrationEnabled { get; set; } = true;
         public static PromptModeSetting PromptMode { get; set; } = PromptModeSetting.Auto;
         public static bool SwapConfirmCancel { get; set; } = false;
+        public static bool TrainerEnabled { get; set; } = true;
+        public static bool StartWithGodMode { get; set; } = false;
+        public static bool StartWithInfiniteSkills { get; set; } = false;
+        public static bool StartWithAllWeapons { get; set; } = false;
         public static int PreferredPadIndex { get; private set; } = 0;
         public static PromptDeviceStyle? LauncherPadHint { get; private set; }
         public static bool IsBigPictureMode { get; private set; }
@@ -263,6 +267,30 @@ namespace KidoRecomp.Runtime
                 if (values.TryGetValue("Input/SwapConfirmCancel", out swapVal))
                 {
                     SwapConfirmCancel = string.Equals(swapVal, "true", StringComparison.OrdinalIgnoreCase) || swapVal == "1";
+                }
+
+                string trainerVal;
+                if (values.TryGetValue("Trainer/Enabled", out trainerVal))
+                {
+                    TrainerEnabled = !(string.Equals(trainerVal, "false", StringComparison.OrdinalIgnoreCase) || trainerVal == "0");
+                }
+
+                string godVal;
+                if (values.TryGetValue("Trainer/GodMode", out godVal))
+                {
+                    StartWithGodMode = string.Equals(godVal, "true", StringComparison.OrdinalIgnoreCase) || godVal == "1";
+                }
+
+                string infSkillVal;
+                if (values.TryGetValue("Trainer/InfiniteSkills", out infSkillVal))
+                {
+                    StartWithInfiniteSkills = string.Equals(infSkillVal, "true", StringComparison.OrdinalIgnoreCase) || infSkillVal == "1";
+                }
+
+                string allWepVal;
+                if (values.TryGetValue("Trainer/UnlockAllWeapons", out allWepVal))
+                {
+                    StartWithAllWeapons = string.Equals(allWepVal, "true", StringComparison.OrdinalIgnoreCase) || allWepVal == "1";
                 }
 
                 AttackKeys = ParseKeyList(values, "Key/Attack", AttackKeys);

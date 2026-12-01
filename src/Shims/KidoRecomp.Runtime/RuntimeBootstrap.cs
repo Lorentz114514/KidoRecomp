@@ -24,6 +24,7 @@ namespace KidoRecomp.Runtime
             try
             {
                 RecompConfig.Load();
+                TrainerState.ApplyStartupConfig();
                 RecompLog.Info(string.Format(
                     "Initializing KidoRecomp Runtime (Resolution={0}x{1}, Fullscreen={2}, TargetFPS={3}, VSync={4}, Vibration={5})",
                     RecompConfig.Width, RecompConfig.Height, RecompConfig.Fullscreen,
@@ -212,6 +213,7 @@ namespace KidoRecomp.Runtime
         private void LateUpdate()
         {
             PromptManager.UpdatePrompts();
+            TrainerOverlay.UpdateOverlay();
         }
 
         private System.Collections.IEnumerator RunAutoTestSequence()
@@ -361,6 +363,27 @@ namespace KidoRecomp.Runtime
                 yield return null;
             }
 
+            // Verify F1 In-Game Trainer Overlay + Infinite SP HUD + Hammer Weapon Switch in Stage 1!
+            HybridInput.ForcedStyleOverride = PromptDeviceStyle.KeyboardMouse;
+            TrainerState.GodMode = true;
+            TrainerState.NoCooldown = true;
+            TrainerState.InfiniteSp = true;
+            TrainerState.UnlockAllWeapons = true;
+            TrainerState.DamagePresetIndex = 2; // 5x Damage
+            TrainerOverlay.SetMenuOpenForTest(true);
+            TrainerOverlay.ShowToast("无敌模式 / 无限技能与全武器已开启！");
+            yield return WaitUnscaled(0.4f);
+
+            // Switch to Hammer (Weapon1 = L2 = index 8) right inside Stage 1!
+            HybridInput.PulseVirtualInput(8, 4);
+            yield return WaitUnscaled(0.8f);
+            yield return CaptureBmpCoroutine("trainer_overlay_stage1.bmp");
+
+            // Reset test trainer state cleanly
+            TrainerOverlay.SetMenuOpenForTest(false);
+            TrainerState.ApplyStartupConfig();
+            TrainerState.DamagePresetIndex = 0;
+            TrainerState.SpeedPresetIndex = 2;
             HybridInput.ForcedStyleOverride = null;
 
             yield return null;

@@ -304,14 +304,17 @@ namespace KidoRecomp.Runtime
             }
 
             // 2. Poll Keyboard & Mouse (skip Alt+Enter so fullscreen toggle doesn't click UI)
+            bool trainerMenuOpen = TrainerOverlay.IsMenuOpen;
+            bool allowMouseCombat = !TrainerOverlay.IsPointerInsideMenu;
+
             bool altHeld = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
-            bool enterPressed = !altHeld && (Input.GetKey(KeyCode.Return) || Input.GetKey(KeyCode.KeypadEnter));
+            bool enterPressed = !trainerMenuOpen && !altHeld && (Input.GetKey(KeyCode.Return) || Input.GetKey(KeyCode.KeypadEnter));
             bool escPressed = Input.GetKey(KeyCode.Escape);
 
-            bool kLeft = Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow);
-            bool kRight = Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow);
-            bool kUp = Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow);
-            bool kDown = Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow);
+            bool kLeft = Input.GetKey(KeyCode.A) || (!trainerMenuOpen && Input.GetKey(KeyCode.LeftArrow));
+            bool kRight = Input.GetKey(KeyCode.D) || (!trainerMenuOpen && Input.GetKey(KeyCode.RightArrow));
+            bool kUp = Input.GetKey(KeyCode.W) || (!trainerMenuOpen && Input.GetKey(KeyCode.UpArrow));
+            bool kDown = Input.GetKey(KeyCode.S) || (!trainerMenuOpen && Input.GetKey(KeyCode.DownArrow));
 
             if (kLeft) { currPressed[IDX_LEFT] = true; currPressed[IDX_LEFT_D] = true; UsingController = false; }
             if (kRight) { currPressed[IDX_RIGHT] = true; currPressed[IDX_RIGHT_D] = true; UsingController = false; }
@@ -344,14 +347,14 @@ namespace KidoRecomp.Runtime
                         currPressed[IDX_SUBMIT] = true;
                         UsingController = false;
                     }
-                    if (AnyKeyHeld(RecompConfig.AttackKeys, allowMouseButtons: true)) { currPressed[IDX_CROSS] = true; UsingController = false; }
-                    if (AnyKeyHeld(RecompConfig.Skill1Keys, allowMouseButtons: true)) { currPressed[IDX_SQUARE] = true; UsingController = false; }
-                    if (AnyKeyHeld(RecompConfig.Skill2Keys, allowMouseButtons: true)) { currPressed[IDX_TRIANGLE] = true; UsingController = false; }
-                    if (AnyKeyHeld(RecompConfig.Skill3Keys, allowMouseButtons: true)) { currPressed[IDX_CIRCLE] = true; UsingController = false; }
-                    if (AnyKeyHeld(RecompConfig.Skill4Keys, allowMouseButtons: true)) { currPressed[IDX_L1] = true; UsingController = false; }
-                    if (AnyKeyHeld(RecompConfig.DashKeys, allowMouseButtons: true)) { currPressed[IDX_R1] = true; UsingController = false; }
-                    if (AnyKeyHeld(RecompConfig.Weapon1Keys, allowMouseButtons: true)) { currPressed[IDX_L2] = true; UsingController = false; }
-                    if (AnyKeyHeld(RecompConfig.Weapon2Keys, allowMouseButtons: true)) { currPressed[IDX_R2] = true; UsingController = false; }
+                    if (AnyKeyHeld(RecompConfig.AttackKeys, allowMouseCombat)) { currPressed[IDX_CROSS] = true; UsingController = false; }
+                    if (AnyKeyHeld(RecompConfig.Skill1Keys, allowMouseCombat)) { currPressed[IDX_SQUARE] = true; UsingController = false; }
+                    if (AnyKeyHeld(RecompConfig.Skill2Keys, allowMouseCombat)) { currPressed[IDX_TRIANGLE] = true; UsingController = false; }
+                    if (AnyKeyHeld(RecompConfig.Skill3Keys, allowMouseCombat)) { currPressed[IDX_CIRCLE] = true; UsingController = false; }
+                    if (AnyKeyHeld(RecompConfig.Skill4Keys, allowMouseCombat)) { currPressed[IDX_L1] = true; UsingController = false; }
+                    if (AnyKeyHeld(RecompConfig.DashKeys, allowMouseCombat)) { currPressed[IDX_R1] = true; UsingController = false; }
+                    if (AnyKeyHeld(RecompConfig.Weapon1Keys, allowMouseCombat)) { currPressed[IDX_L2] = true; UsingController = false; }
+                    if (AnyKeyHeld(RecompConfig.Weapon2Keys, allowMouseCombat)) { currPressed[IDX_R2] = true; UsingController = false; }
                     break;
 
                 case CTX_PAUSED:

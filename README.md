@@ -84,6 +84,7 @@ Both **XInput Controllers** and **Keyboard + Mouse** work simultaneously with in
 | **Pause Menu / Skip Cutscene** | `Start` | `Esc` / `Tab` (`Enter` / `Space` / `Esc` during cutscenes) | — |
 | **Menu Sub-Action (Equip / Delete Save)** | `Y` | `F` / `Delete` | — |
 | **Cycle Button Prompt Style** | — | `F10` (`Auto` -> `KBM` -> `Xbox` -> `PS` -> `Switch`) | `Input/Prompts` |
+| **In-Game Trainer Overlay** | — | `F1` or `Insert` (`F2`–`F9` direct cheat hotkeys) | `Trainer/Enabled` |
 | **Toggle Borderless Fullscreen** | — | `F11` or `Alt + Enter` | `Display/Fullscreen` |
 | **Lossless Screenshot** | — | `F12` (saved to `{data}/logs/screenshots/`) | — |
 

@@ -84,6 +84,7 @@
 | **暂停菜单 / 跳过过场演出** | `Start` | `Esc` / `Tab`（过场出现跳过提示时按 `Enter` / `Space` / `Esc`） | — |
 | **菜单附属操作（装备 / 删除存档）** | `Y` | `F` / `Delete` | — |
 | **实时切换按键提示图标样式** | — | `F10`（循环 `自动` -> `键鼠` -> `Xbox` -> `PS` -> `Switch`） | `Input/Prompts` |
+| **内置悬浮修改器菜单** | — | `F1` 或 `Insert`（支持 `F2`–`F9` 全局热键直接开关无敌/零CD/秒杀/金币等） | `Trainer/Enabled` |
 | **窗口 / 无边框全屏切换** | — | `F11` 或 `Alt + Enter` | `Display/Fullscreen` |
 | **无损实机截图** | — | `F12`（保存至 `{data}/logs/screenshots/`） | — |
 
