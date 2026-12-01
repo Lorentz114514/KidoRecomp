@@ -105,6 +105,7 @@ namespace KidoRecomp.Runtime
         private static int _selectedRow;
         private static bool _panelDirty = true;
         private static int _lastCoinsSnapshot = -2;
+        private static TrainerLanguage _lastEffectiveLang = (TrainerLanguage)(-1);
         private static float _nextCoinPollTime;
 
         private static string _toastMessage = string.Empty;
@@ -166,9 +167,11 @@ namespace KidoRecomp.Runtime
                 {
                     _nextCoinPollTime = Time.unscaledTime + 0.5f;
                     int coins = TrainerState.GetCurrentCoinsOrNegative();
-                    if (coins != _lastCoinsSnapshot)
+                    TrainerLanguage curLang = TrainerState.EffectiveLanguage;
+                    if (coins != _lastCoinsSnapshot || curLang != _lastEffectiveLang)
                     {
                         _lastCoinsSnapshot = coins;
+                        _lastEffectiveLang = curLang;
                         _panelDirty = true;
                     }
                 }
@@ -242,8 +245,17 @@ namespace KidoRecomp.Runtime
             // Mouse hover & click
             if (inside)
             {
-                // Header close [X] button hit-test (top-right of panel: x in [484..528], y in [12..52])
-                if (Input.GetMouseButtonDown(0) && localX >= 480f && localX <= 532f && localY >= 10f && localY <= 54f)
+                // Header Language button hit-test: x in [366..482], y in [12..54]
+                if (Input.GetMouseButtonDown(0) && localX >= 366f && localX <= 482f && localY >= 10f && localY <= 54f)
+                {
+                    TrainerState.CycleLanguageMode();
+                    _lastEffectiveLang = TrainerState.EffectiveLanguage;
+                    _panelDirty = true;
+                    return;
+                }
+
+                // Header close [X] button hit-test (top-right of panel: x in [484..532], y in [10..54])
+                if (Input.GetMouseButtonDown(0) && localX >= 484f && localX <= 532f && localY >= 10f && localY <= 54f)
                 {
                     IsMenuOpen = false;
                     IsPointerInsideMenu = false;
@@ -302,73 +314,56 @@ namespace KidoRecomp.Runtime
         private static void ToggleRowAction(int row, int dir)
         {
             _panelDirty = true;
+            TrainerLanguage lang = TrainerState.EffectiveLanguage;
+            string[] rowNames = TrainerI18n.GetRowTitles(lang, _lastCoinsSnapshot);
+
             switch (row)
             {
                 case 0:
                     TrainerState.GodMode = !TrainerState.GodMode;
                     if (TrainerState.GodMode) TrainerState.RequestInstantHeal();
-                    ShowToast("无敌模式 / 锁血：" + (TrainerState.GodMode ? "已开启" : "已关闭"));
+                    ShowToast(TrainerI18n.FormatToastToggle(lang, 0, TrainerState.GodMode));
                     break;
 
                 case 1:
                     TrainerState.NoCooldown = !TrainerState.NoCooldown;
-                    ShowToast("技能零冷却：" + (TrainerState.NoCooldown ? "已开启" : "已关闭"));
+                    ShowToast(TrainerI18n.FormatToastToggle(lang, 1, TrainerState.NoCooldown));
                     break;
 
                 case 2:
                     TrainerState.InfiniteSp = !TrainerState.InfiniteSp;
-                    ShowToast("无限必杀槽 (SP)：" + (TrainerState.InfiniteSp ? "已开启" : "已关闭"));
+                    ShowToast(TrainerI18n.FormatToastToggle(lang, 2, TrainerState.InfiniteSp));
                     break;
 
                 case 3:
                     TrainerState.CycleDamagePreset(dir >= 0 ? +1 : -1);
-                    ShowToast("伤害倍率：" + TrainerState.CurrentDamageLabel);
+                    ShowToast(rowNames[3] + " : " + TrainerState.CurrentDamageLabel);
                     break;
 
                 case 4:
                     TrainerState.CycleSpeedPreset(dir >= 0 ? +1 : -1);
-                    ShowToast("全局变速：" + TrainerState.CurrentSpeedLabel);
+                    ShowToast(rowNames[4] + " : " + TrainerState.CurrentSpeedLabel);
                     break;
 
                 case 5:
                     TrainerState.UnlockAllWeapons = !TrainerState.UnlockAllWeapons;
-                    ShowToast("全武器自由切换：" + (TrainerState.UnlockAllWeapons ? "已开启 (Q/E)" : "已关闭"));
+                    ShowToast(TrainerI18n.FormatToastToggle(lang, 5, TrainerState.UnlockAllWeapons));
                     break;
 
                 case 6:
                     int newCoins;
                     bool setMax = (dir == 99);
-                    if (TrainerState.TryAddCoins(10000, setMax, out newCoins))
-                    {
-                        _lastCoinsSnapshot = newCoins;
-                        ShowToast(setMax ? ("金币已满：" + newCoins) : ("金币 +10000 (当前 " + newCoins + ")"));
-                    }
-                    else
-                    {
-                        ShowToast("请先进入存档后再修改金币");
-                    }
+                    bool coinsOk = TrainerState.TryAddCoins(10000, setMax, out newCoins);
+                    if (coinsOk) _lastCoinsSnapshot = newCoins;
+                    ShowToast(TrainerI18n.FormatToastCoins(lang, setMax, newCoins, coinsOk));
                     break;
 
                 case 7:
-                    if (TrainerState.TryMaxAllCodeGears())
-                    {
-                        ShowToast("全齿轮 (CodeGear) 已升至满级！");
-                    }
-                    else
-                    {
-                        ShowToast("请先进入存档后再升级齿轮");
-                    }
+                    ShowToast(TrainerI18n.FormatToastActionDone(lang, true, TrainerState.TryMaxAllCodeGears()));
                     break;
 
                 case 8:
-                    if (TrainerState.TryUnlockAllStages())
-                    {
-                        ShowToast("已解锁全部 32 关与全部武器！");
-                    }
-                    else
-                    {
-                        ShowToast("请先进入存档后再解锁关卡");
-                    }
+                    ShowToast(TrainerI18n.FormatToastActionDone(lang, false, TrainerState.TryUnlockAllStages()));
                     break;
             }
         }
@@ -526,24 +521,16 @@ namespace KidoRecomp.Runtime
             FillRect(_panelTopDown, PanelW, PanelH, 2, 54, PanelW - 2, 68, bgHeader);
             FillRoundedRect(_panelTopDown, PanelW, PanelH, 14, 16, 20, 54, 3f, pillOn);
 
-            // Close [X] button in header
+            // Language [Lang] pill + Close [X] button in header
+            FillRoundedRect(_panelTopDown, PanelW, PanelH, 368, 16, 480, 52, 8f, pillSubtle);
             FillRoundedRect(_panelTopDown, PanelW, PanelH, 488, 16, 524, 52, 8f, pillSubtle);
 
-            string coinsSuffix = _lastCoinsSnapshot >= 0 ? ("当前 " + _lastCoinsSnapshot) : "存档内生效";
+            TrainerLanguage effLang = TrainerState.EffectiveLanguage;
+            _lastEffectiveLang = effLang;
+            string fontFace = TrainerI18n.GetFontFace(effLang);
 
             string[] hotkeys = { "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "—" };
-            string[] titles =
-            {
-                "无敌模式 / 免疫硬直",
-                "技能零冷却 (1 / 2 / 3 技能)",
-                "无限必杀槽 (SP 满能量)",
-                "攻击伤害倍率",
-                "全局游戏变速",
-                "全武器自由切换 (斧/锤/枪)",
-                "增加金币 (" + coinsSuffix + ")",
-                "全齿轮 (CodeGear) 一键满级",
-                "解锁全部 32 关与全武器"
-            };
+            string[] titles = TrainerI18n.GetRowTitles(effLang, _lastCoinsSnapshot);
 
             for (int r = 0; r < RowCount; r++)
             {
@@ -610,14 +597,15 @@ namespace KidoRecomp.Runtime
                         SetBkMode(hdc, TRANSPARENT);
                         SetTextColor(hdc, 0x00FFFFFF);
 
-                        IntPtr fontTitle = CreateUiFont(22, FW_EXTRABOLD);
-                        IntPtr fontSub = CreateUiFont(13, FW_semibold);
-                        IntPtr fontRow = CreateUiFont(16, FW_BOLD);
-                        IntPtr fontBadge = CreateUiFont(13, FW_EXTRABOLD);
+                        IntPtr fontTitle = CreateUiFont(20, FW_EXTRABOLD, fontFace);
+                        IntPtr fontSub = CreateUiFont(12, FW_semibold, fontFace);
+                        IntPtr fontRow = CreateUiFont(15, FW_BOLD, fontFace);
+                        IntPtr fontBadge = CreateUiFont(12, FW_EXTRABOLD, fontFace);
 
                         // Draw white mask text onto black DIB, then alpha-blend per label color
-                        DrawTextItem(hdc, bits, _panelTopDown, PanelW, PanelH, fontTitle, "KIDO 内置修改器  TRAINER", 28, 12, 476, 40, DT_LEFT, textBright);
-                        DrawTextItem(hdc, bits, _panelTopDown, PanelW, PanelH, fontSub, "F1 呼出/隐藏  ·  支持鼠标点击与方向键操作", 28, 41, 476, 62, DT_LEFT, textMuted);
+                        DrawTextItem(hdc, bits, _panelTopDown, PanelW, PanelH, fontTitle, TrainerI18n.GetHeaderTitle(effLang), 28, 11, 362, 39, DT_LEFT, textBright);
+                        DrawTextItem(hdc, bits, _panelTopDown, PanelW, PanelH, fontSub, TrainerI18n.GetHeaderSubtitle(effLang), 28, 40, 362, 62, DT_LEFT, textMuted);
+                        DrawTextItem(hdc, bits, _panelTopDown, PanelW, PanelH, fontBadge, TrainerI18n.GetLangButtonTag(TrainerState.LanguageMode, effLang), 368, 16, 480, 52, DT_CENTER, borderOuter);
                         DrawTextItem(hdc, bits, _panelTopDown, PanelW, PanelH, fontRow, "✕", 488, 16, 524, 52, DT_CENTER, textBright);
 
                         for (int r = 0; r < RowCount; r++)
@@ -635,7 +623,7 @@ namespace KidoRecomp.Runtime
                                             (r == 2 && TrainerState.InfiniteSp) ||
                                             (r == 5 && TrainerState.UnlockAllWeapons);
                                 DrawTextItem(hdc, bits, _panelTopDown, PanelW, PanelH, fontBadge,
-                                    isOn ? "已开启 ON" : "已关闭 OFF",
+                                    TrainerI18n.GetTogglePillText(effLang, isOn),
                                     408, y0 + 7, 516, y1 - 7, DT_CENTER, isOn ? textDark : textMuted);
                             }
                             else if (r == 3)
@@ -655,21 +643,21 @@ namespace KidoRecomp.Runtime
                             else if (r == 6)
                             {
                                 DrawTextItem(hdc, bits, _panelTopDown, PanelW, PanelH, fontBadge, "+10,000", 336, y0 + 7, 424, y1 - 7, DT_CENTER, textBright);
-                                DrawTextItem(hdc, bits, _panelTopDown, PanelW, PanelH, fontBadge, "满金币", 430, y0 + 7, 516, y1 - 7, DT_CENTER, textDark);
+                                DrawTextItem(hdc, bits, _panelTopDown, PanelW, PanelH, fontBadge, TrainerI18n.GetMaxCoinsBtn(effLang), 430, y0 + 7, 516, y1 - 7, DT_CENTER, textDark);
                             }
                             else if (r == 7)
                             {
-                                DrawTextItem(hdc, bits, _panelTopDown, PanelW, PanelH, fontBadge, "一键满级", 386, y0 + 7, 516, y1 - 7, DT_CENTER, textBright);
+                                DrawTextItem(hdc, bits, _panelTopDown, PanelW, PanelH, fontBadge, TrainerI18n.GetMaxGearsBtn(effLang), 386, y0 + 7, 516, y1 - 7, DT_CENTER, textBright);
                             }
                             else if (r == 8)
                             {
-                                DrawTextItem(hdc, bits, _panelTopDown, PanelW, PanelH, fontBadge, "一键全解锁", 386, y0 + 7, 516, y1 - 7, DT_CENTER, textBright);
+                                DrawTextItem(hdc, bits, _panelTopDown, PanelW, PanelH, fontBadge, TrainerI18n.GetUnlockStagesBtn(effLang), 386, y0 + 7, 516, y1 - 7, DT_CENTER, textBright);
                             }
                         }
 
                         // Footer hint bar
                         DrawTextItem(hdc, bits, _panelTopDown, PanelW, PanelH, fontSub,
-                            "提示：面板隐藏时也可直接按 F2~F9 快捷开关  |  Shift+F8 直接满金币",
+                            TrainerI18n.GetFooterHint(effLang),
                             18, PanelH - 36, PanelW - 18, PanelH - 10, DT_CENTER, textMuted);
 
                         SelectObject(hdc, oldBmp);
@@ -723,7 +711,8 @@ namespace KidoRecomp.Runtime
                         SetBkMode(hdc, TRANSPARENT);
                         SetTextColor(hdc, 0x00FFFFFF);
 
-                        IntPtr font = CreateUiFont(16, FW_BOLD);
+                        string toastFace = TrainerI18n.GetFontFace(TrainerState.EffectiveLanguage);
+                        IntPtr font = CreateUiFont(15, FW_BOLD, toastFace);
                         DrawTextItem(hdc, bits, _toastTopDown, ToastW, ToastH, font, msg, 24, 0, ToastW - 14, ToastH, DT_LEFT, textBright);
 
                         SelectObject(hdc, oldBmp);
@@ -740,11 +729,11 @@ namespace KidoRecomp.Runtime
             UploadTopDownToTexture(_toastTopDown, _toastBottomUp, ToastW, ToastH, _toastTex);
         }
 
-        private static IntPtr CreateUiFont(int pixelHeight, int weight)
+        private static IntPtr CreateUiFont(int pixelHeight, int weight, string fontFace)
         {
             return CreateFontW(
                 -pixelHeight, 0, 0, 0, weight,
-                0, 0, 0, 1, 0, 0, ANTIALIASED_QUALITY, 0, "Microsoft YaHei UI");
+                0, 0, 0, 1, 0, 0, ANTIALIASED_QUALITY, 0, fontFace ?? "Microsoft YaHei UI");
         }
 
         private static void DrawTextItem(

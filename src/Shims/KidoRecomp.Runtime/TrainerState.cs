@@ -4,17 +4,26 @@ using UnityEngine;
 
 namespace KidoRecomp.Runtime
 {
+    public enum TrainerLanguage
+    {
+        Auto = 0,
+        SimplifiedChinese = 1,
+        TraditionalChinese = 2,
+        English = 3,
+        Japanese = 4,
+        Korean = 5
+    }
+
     public static class TrainerState
     {
-        // Damage presets: 0=1x, 1=2x, 2=5x, 3=10x, 4=OHKO (秒杀)
+        // Damage presets: 0=1x, 1=2x, 2=5x, 3=10x, 4=OHKO
         private static readonly int[] DamageMultipliers = new[] { 1, 2, 5, 10, 99999 };
-        private static readonly string[] DamageLabels = new[] { "1x (原版)", "2x 伤害", "5x 伤害", "10x 伤害", "一击必杀" };
 
         // Game speed presets: 0=0.5x, 1=0.75x, 2=1.0x, 3=1.5x, 4=2.0x
         private static readonly float[] SpeedPresets = new[] { 0.5f, 0.75f, 1.0f, 1.5f, 2.0f };
-        private static readonly string[] SpeedLabels = new[] { "0.5x 子弹时间", "0.75x 慢放", "1.0x 原速", "1.5x 加速", "2.0x 极速" };
 
         public static bool TrainerEnabled { get; set; } = true;
+        public static TrainerLanguage LanguageMode { get; set; } = TrainerLanguage.Auto;
         public static bool GodMode { get; set; }
         public static bool NoCooldown { get; set; }
         public static bool InfiniteSp { get; set; }
@@ -26,11 +35,12 @@ namespace KidoRecomp.Runtime
         private static bool _pendingInstantHeal;
         private static bool _pendingAbilityRefresh;
 
-        // Cached reflection handles for one-click save actions
+        // Cached reflection handles for one-click save actions & game language detection
         private static bool _reflectionInitialized;
         private static MethodInfo _miGetMyGameData;
         private static MethodInfo _miGetSaveData;
         private static MethodInfo _miSaveGameData;
+        private static FieldInfo _fiGameLanguage;
         private static FieldInfo _fiTeraCoin;
         private static FieldInfo _fiHaveStage;
         private static FieldInfo _fiLvMaxHp;
@@ -53,22 +63,66 @@ namespace KidoRecomp.Runtime
             }
         }
 
-        public static string CurrentDamageLabel
+        public static TrainerLanguage EffectiveLanguage
         {
             get
             {
-                if (DamagePresetIndex < 0 || DamagePresetIndex >= DamageLabels.Length) return DamageLabels[0];
-                return DamageLabels[DamagePresetIndex];
+                if (LanguageMode != TrainerLanguage.Auto) return LanguageMode;
+
+                EnsureReflectionInitialized();
+                if (_miGetMyGameData != null && _fiGameLanguage != null)
+                {
+                    try
+                    {
+                        object myData = _miGetMyGameData.Invoke(null, null);
+                        if (myData != null)
+                        {
+                            object langVal = _fiGameLanguage.GetValue(myData);
+                            if (langVal != null)
+                            {
+                                string ls = langVal.ToString();
+                                if (ls == "ChineseSimplified") return TrainerLanguage.SimplifiedChinese;
+                                if (ls == "ChineseTraditional" || ls == "Chinese") return TrainerLanguage.TraditionalChinese;
+                                if (ls == "Japanese") return TrainerLanguage.Japanese;
+                                if (ls == "Korean") return TrainerLanguage.Korean;
+                                if (ls == "English") return TrainerLanguage.English;
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                try
+                {
+                    string ui = System.Globalization.CultureInfo.CurrentUICulture.Name.ToLowerInvariant();
+                    if (ui.StartsWith("zh-tw") || ui.StartsWith("zh-hk") || ui.StartsWith("zh-mo") || ui.Contains("hant"))
+                        return TrainerLanguage.TraditionalChinese;
+                    if (ui.StartsWith("zh"))
+                        return TrainerLanguage.SimplifiedChinese;
+                    if (ui.StartsWith("ja"))
+                        return TrainerLanguage.Japanese;
+                    if (ui.StartsWith("ko"))
+                        return TrainerLanguage.Korean;
+                }
+                catch { }
+
+                return TrainerLanguage.English;
             }
+        }
+
+        public static void CycleLanguageMode()
+        {
+            LanguageMode = (TrainerLanguage)(((int)LanguageMode + 1) % 6);
+        }
+
+        public static string CurrentDamageLabel
+        {
+            get { return TrainerI18n.GetDamageLabel(EffectiveLanguage, DamagePresetIndex); }
         }
 
         public static string CurrentSpeedLabel
         {
-            get
-            {
-                if (SpeedPresetIndex < 0 || SpeedPresetIndex >= SpeedLabels.Length) return SpeedLabels[2];
-                return SpeedLabels[SpeedPresetIndex];
-            }
+            get { return TrainerI18n.GetSpeedLabel(EffectiveLanguage, SpeedPresetIndex); }
         }
 
         public static void ApplyStartupConfig()
@@ -318,6 +372,7 @@ namespace KidoRecomp.Runtime
                     _miGetMyGameData = tMyData.GetMethod("Get", pubStat);
                     _miGetSaveData = tMyData.GetMethod("get_SaveData", pubInst);
                     _miSaveGameData = tMyData.GetMethod("Save", pubInst, null, new[] { typeof(bool) }, null);
+                    _fiGameLanguage = tMyData.GetField("m_language", pubInst);
 
                     _fiTeraCoin = tSaveSlot.GetField("m_tera_coin", pubInst);
                     _fiHaveStage = tSaveSlot.GetField("m_have_stage", pubInst);
