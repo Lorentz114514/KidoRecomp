@@ -16,15 +16,7 @@ namespace KidoRecomp.Runtime
         {
             if (_logFilePath != null) return _logFilePath;
 
-            string dataRoot = Environment.GetEnvironmentVariable("KIDO_RECOMP_DATA");
-            if (string.IsNullOrEmpty(dataRoot))
-            {
-                dataRoot = Environment.GetEnvironmentVariable("RECOMPLAUNCHER_DATA");
-            }
-            if (string.IsNullOrEmpty(dataRoot))
-            {
-                dataRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "recompdata");
-            }
+            string dataRoot = RecompConfig.GetDataRoot();
             string logsDir = Path.Combine(dataRoot, "logs");
             try
             {
@@ -117,18 +109,89 @@ namespace KidoRecomp.Runtime
 
         private static bool _loaded;
 
+        private static string _cachedDataRoot;
+
         public static string GetDataRoot()
         {
             string dataRoot = Environment.GetEnvironmentVariable("KIDO_RECOMP_DATA");
-            if (string.IsNullOrEmpty(dataRoot))
+            if (!string.IsNullOrEmpty(dataRoot)) return dataRoot;
+
+            dataRoot = Environment.GetEnvironmentVariable("RECOMPLAUNCHER_DATA");
+            if (!string.IsNullOrEmpty(dataRoot)) return dataRoot;
+
+            if (!string.IsNullOrEmpty(_cachedDataRoot)) return _cachedDataRoot;
+
+            // Unity 2017 embedded Mono returns null for AppDomain.CurrentDomain.BaseDirectory.
+            // When KidoPlayer.exe is launched directly from <data>/build/, resolve <data> from
+            // Application.dataPath or the shim assembly location (<data>/build/KidoPlayer_Data/Managed/).
+            string resolved = ResolveFallbackDataRoot();
+            _cachedDataRoot = resolved;
+            return resolved;
+        }
+
+        private static string ResolveFallbackDataRoot()
+        {
+            try
             {
-                dataRoot = Environment.GetEnvironmentVariable("RECOMPLAUNCHER_DATA");
+                string dp = Application.dataPath;
+                if (!string.IsNullOrEmpty(dp))
+                {
+                    string buildDir = Path.GetDirectoryName(dp.TrimEnd('/', '\\'));
+                    string fromBuild = MapDirToDataRoot(buildDir);
+                    if (!string.IsNullOrEmpty(fromBuild)) return fromBuild;
+                }
             }
-            if (string.IsNullOrEmpty(dataRoot))
+            catch { }
+
+            try
             {
-                dataRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "recompdata");
+                string asmLoc = typeof(RecompConfig).Assembly.Location;
+                if (!string.IsNullOrEmpty(asmLoc))
+                {
+                    string managedDir = Path.GetDirectoryName(asmLoc);
+                    string dataDir = !string.IsNullOrEmpty(managedDir) ? Path.GetDirectoryName(managedDir) : null;
+                    string buildDir = !string.IsNullOrEmpty(dataDir) ? Path.GetDirectoryName(dataDir) : null;
+                    string fromBuild = MapDirToDataRoot(buildDir);
+                    if (!string.IsNullOrEmpty(fromBuild)) return fromBuild;
+                }
             }
-            return dataRoot;
+            catch { }
+
+            try
+            {
+                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                if (!string.IsNullOrEmpty(baseDir))
+                {
+                    string fromBase = MapDirToDataRoot(baseDir);
+                    if (!string.IsNullOrEmpty(fromBase)) return fromBase;
+                }
+            }
+            catch { }
+
+            try
+            {
+                string cwd = Environment.CurrentDirectory;
+                if (!string.IsNullOrEmpty(cwd))
+                {
+                    string fromCwd = MapDirToDataRoot(cwd);
+                    if (!string.IsNullOrEmpty(fromCwd)) return fromCwd;
+                }
+            }
+            catch { }
+
+            return "recompdata";
+        }
+
+        private static string MapDirToDataRoot(string dir)
+        {
+            if (string.IsNullOrEmpty(dir)) return null;
+            string trimmed = dir.TrimEnd('/', '\\');
+            if (string.Equals(Path.GetFileName(trimmed), "build", StringComparison.OrdinalIgnoreCase))
+            {
+                string parent = Path.GetDirectoryName(trimmed);
+                if (!string.IsNullOrEmpty(parent)) return parent;
+            }
+            return Path.Combine(trimmed, "recompdata");
         }
 
         public static void Load()

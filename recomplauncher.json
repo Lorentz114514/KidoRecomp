@@ -50,6 +50,18 @@
           "name": "Unity Software Additional Terms",
           "url": "https://unity.com/legal/terms-of-service/software"
         }
+      },
+      {
+        "id": "dxvk",
+        "label": "DXVK 3.2.1 (Vulkan Compatibility Layer — Recommended for AMD GPUs)",
+        "note": "Pre-downloads open-source DXVK (zlib license) to translate Direct3D 11 to Vulkan and avoid the AMD Adrenalin amdxx64.dll crash. Auto renderer also downloads it on first launch for AMD GPUs.",
+        "os": ["windows"],
+        "required": false,
+        "args": ["--fetch-dxvk"],
+        "license": {
+          "name": "zlib/libpng License",
+          "url": "https://github.com/doitsujin/dxvk/blob/master/LICENSE"
+        }
       }
     ]
   },
@@ -84,6 +96,7 @@
         "Display/Resolution": "1920x1080",
         "Display/TargetFPS": "60",
         "Display/VSync": "1",
+        "Display/Renderer": "auto",
         "Input/Vibration": "true",
         "Input/Prompts": "auto",
         "Input/SwapConfirmCancel": "false",
@@ -149,6 +162,18 @@
         { "label": "Off", "set": { "Display/VSync": "0" } }
       ],
       "defaults": { "Display/VSync": "1" }
+    },
+    {
+      "id": "renderer",
+      "label": "Graphics Renderer",
+      "group": "Display",
+      "help": "Auto uses native Direct3D 11 on NVIDIA/Intel GPUs and Vulkan (DXVK) on AMD GPUs to avoid the Adrenalin amdxx64.dll crash in Unity 2017.4. Takes effect on next launch without re-running Set Up.",
+      "choices": [
+        { "label": "Auto (Recommended — DXVK on AMD)", "set": { "Display/Renderer": "auto" } },
+        { "label": "Direct3D 11 (Native)", "set": { "Display/Renderer": "d3d11" } },
+        { "label": "Vulkan (DXVK)", "set": { "Display/Renderer": "dxvk" } }
+      ],
+      "defaults": { "Display/Renderer": "auto" }
     },
     {
       "id": "prompts",

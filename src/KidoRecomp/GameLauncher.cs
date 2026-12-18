@@ -1,13 +1,15 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Text;
 
 namespace KidoRecomp;
 
 [SupportedOSPlatform("windows")]
 public static class GameLauncher
 {
-    public static int Run(string dataDir, IReadOnlyList<string> passthroughArgs)
+    public static async Task<int> RunAsync(string dataDir, IReadOnlyList<string> passthroughArgs)
     {
         string buildDir = Path.Combine(dataDir, "build");
         string stampPath = Path.Combine(buildDir, "build-stamp.json");
@@ -37,6 +39,32 @@ public static class GameLauncher
         }
 
         string playerLogPath = Path.Combine(logsDir, "unity_player.log");
+        string launcherLogPath = Path.Combine(logsDir, "launcher.log");
+        void LogLauncher(string msg)
+        {
+            try
+            {
+                string line = $"[{DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)}] {msg}{Environment.NewLine}";
+                File.AppendAllText(launcherLogPath, line, new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        string rendererSetting = ini.Get("Display/Renderer", "auto");
+        var (wantDxvk, rendererReason) = DxvkManager.ResolveRenderer(rendererSetting);
+        LogLauncher(rendererReason);
+
+        bool dxvkActive = false;
+        try
+        {
+            dxvkActive = await DxvkManager.ApplyToBuildAsync(dataDir, buildDir, wantDxvk, allowDownload: true, LogLauncher);
+        }
+        catch (Exception ex)
+        {
+            string warn = $"Warning: DXVK setup failed ({ex.Message}); falling back to native Direct3D 11.";
+            LogLauncher(warn);
+            Console.Error.WriteLine(warn);
+        }
 
         ProcessStartInfo psi = new()
         {
@@ -46,6 +74,13 @@ public static class GameLauncher
         };
 
         psi.Environment["KIDO_RECOMP_DATA"] = Path.GetFullPath(dataDir);
+        if (dxvkActive)
+        {
+            string dxvkStateDir = Path.Combine(dataDir, "cache", "dxvk-state");
+            Directory.CreateDirectory(dxvkStateDir);
+            psi.Environment["DXVK_STATE_CACHE_PATH"] = dxvkStateDir;
+            psi.Environment["DXVK_LOG_PATH"] = logsDir;
+        }
 
         psi.ArgumentList.Add("-silent-crashes");
         psi.ArgumentList.Add("-screen-width");
@@ -65,7 +100,15 @@ public static class GameLauncher
         using Process proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to launch KidoPlayer.exe.");
         using IntPtrHolder jobHandle = TryAssignKillOnCloseJob(proc.Handle);
 
-        proc.WaitForExit();
+        await proc.WaitForExitAsync();
+        if (proc.ExitCode == unchecked((int)0xC0000005))
+        {
+            string hint = dxvkActive
+                ? $"KidoPlayer.exe crashed with 0xC0000005 (Access Violation). See {playerLogPath} for details."
+                : $"KidoPlayer.exe crashed with 0xC0000005 (Access Violation) on native Direct3D 11. If using an AMD GPU, set Display/Renderer=dxvk (Vulkan via DXVK) in settings. See {playerLogPath}.";
+            LogLauncher(hint);
+            Console.Error.WriteLine(hint);
+        }
         return proc.ExitCode;
     }
 

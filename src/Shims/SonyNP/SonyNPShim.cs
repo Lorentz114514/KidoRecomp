@@ -440,17 +440,47 @@ namespace Sony.NP
         private static readonly HashSet<int> UnlockedSet = new HashSet<int>();
         private static int _nextRequestId = 1;
 
-        private static string GetTrophiesFilePath()
+        private static string ResolveDataRoot()
         {
             string dataRoot = Environment.GetEnvironmentVariable("KIDO_RECOMP_DATA");
-            if (string.IsNullOrEmpty(dataRoot))
+            if (!string.IsNullOrEmpty(dataRoot)) return dataRoot;
+            dataRoot = Environment.GetEnvironmentVariable("RECOMPLAUNCHER_DATA");
+            if (!string.IsNullOrEmpty(dataRoot)) return dataRoot;
+
+            string[] candidates = new string[4];
+            try { string dp = UnityEngine.Application.dataPath; if (!string.IsNullOrEmpty(dp)) candidates[0] = Path.GetDirectoryName(dp.TrimEnd('/', '\\')); } catch { }
+            try
             {
-                dataRoot = Environment.GetEnvironmentVariable("RECOMPLAUNCHER_DATA");
+                string loc = typeof(Trophies).Assembly.Location;
+                if (!string.IsNullOrEmpty(loc))
+                {
+                    string m = Path.GetDirectoryName(loc);
+                    string d = !string.IsNullOrEmpty(m) ? Path.GetDirectoryName(m) : null;
+                    candidates[1] = !string.IsNullOrEmpty(d) ? Path.GetDirectoryName(d) : null;
+                }
             }
-            if (string.IsNullOrEmpty(dataRoot))
+            catch { }
+            try { candidates[2] = AppDomain.CurrentDomain.BaseDirectory; } catch { }
+            try { candidates[3] = Environment.CurrentDirectory; } catch { }
+
+            for (int i = 0; i < candidates.Length; i++)
             {
-                dataRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "recompdata");
+                string c = candidates[i];
+                if (string.IsNullOrEmpty(c)) continue;
+                string trimmed = c.TrimEnd('/', '\\');
+                if (string.Equals(Path.GetFileName(trimmed), "build", StringComparison.OrdinalIgnoreCase))
+                {
+                    string parent = Path.GetDirectoryName(trimmed);
+                    if (!string.IsNullOrEmpty(parent)) return parent;
+                }
+                return Path.Combine(trimmed, "recompdata");
             }
+            return "recompdata";
+        }
+
+        private static string GetTrophiesFilePath()
+        {
+            string dataRoot = ResolveDataRoot();
             string savesDir = Path.Combine(dataRoot, "saves");
             if (!Directory.Exists(savesDir))
             {

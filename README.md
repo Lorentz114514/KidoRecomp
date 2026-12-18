@@ -4,7 +4,7 @@
 
 [![CI & Release](https://github.com/Lorentz114514/KidoRecomp/actions/workflows/ci-release.yml/badge.svg)](https://github.com/Lorentz114514/KidoRecomp/actions/workflows/ci-release.yml)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6)](https://github.com/Lorentz114514/KidoRecomp)
-[![Graphics](https://img.shields.io/badge/Graphics-Direct3D%2011-107C10)](https://github.com/Lorentz114514/KidoRecomp)
+[![Graphics](https://img.shields.io/badge/Graphics-Direct3D%2011%20%2F%20Vulkan%20%28DXVK%29-107C10)](https://github.com/Lorentz114514/KidoRecomp)
 [![RecompLauncher](https://img.shields.io/badge/RecompLauncher-Format%201-8A2BE2)](https://recomplauncher.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -26,6 +26,8 @@
   - Mounts outer and inner compressed PFSC images directly from your `CUSA05942` `.pkg` in memory via MIT-licensed `LibOrbisPkg` (patched for `.NET 8` `DeflateStream.ReadExactly` semantics) — no external unpacking tools required.
 - **Native Direct3D 11 Shader Recompilation (`D3D11ShaderCompiler`)**
   - Automatically compiles PS4 PSSL-stripped shaders into native Windows **Direct3D 11 (`vs_4_0` / `ps_4_0` DXBC)** via system `d3dcompiler_47.dll` and packs Unity `2017.4.17f1` (`201708220`) LZ4 `ShaderSubProgram` blobs across all 34 serialized `.assets` and `level*` containers — preserving character cel-shading + rim light + combat hit-flash (`_OverlayColor` / `_OverlayDensity`), RGBM baked stage lightmaps, UI stencil/rect clipping, skyboxes, and particle effects.
+- **AMD GPU Compatibility (`Display/Renderer` — DXVK / Vulkan)**
+  - Supports switching between **Auto** (native D3D11 on NVIDIA/Intel, on-demand SHA-256-verified **DXVK 3.2.1** Vulkan translation on AMD GPUs), **Direct3D 11**, and **Vulkan (DXVK)** directly in RecompLauncher settings or `{data}/settings.ini` — automatically bypassing the AMD Adrenalin `amdxx64.dll` DX11 driver crash without re-running Set Up.
 - **Clean-Room `.NET 3.5` PS4 Runtime Shims & CIL Patching**
   - **`SonyPS4SavedGames.dll`**: Atomic local save persistence in `{data}/saves/KidoSaveData.sav` with `.bak` backup rotation and first-boot `TrophyValidate` deadlock prevention.
   - **`SonyNP.dll`**: Local PSN trophy unlocking (`0..11`) persisted to `{data}/saves/trophies.json`.
@@ -126,4 +128,5 @@ Licensed under the [**MIT License**](LICENSE).
 - [**LibOrbisPkg**](https://github.com/maxton/LibOrbisPkg) by Maxton (MIT) — PS4 `.pkg` and PFS filesystem parsing.
 - [**AssetsTools.NET**](https://github.com/nesrak1/AssetsTools.NET) by nesrak1 (MIT) — Unity serialized asset manipulation and UABEA `classdata.tpk`.
 - [**Mono.Cecil**](https://github.com/jbevain/cecil) by Jb Evain (MIT) — `.NET` CIL assembly inspection and instrumentation.
+- [**DXVK**](https://github.com/doitsujin/dxvk) (zlib/libpng) — Optional on-demand Direct3D 11 to Vulkan translation layer used for AMD GPU compatibility.
 - [**RecompLauncher**](https://recomplauncher.com) — Universal specification and launcher ecosystem for BYOG game recompilations and ports.

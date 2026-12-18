@@ -4,7 +4,7 @@
 
 [![CI & Release](https://github.com/Lorentz114514/KidoRecomp/actions/workflows/ci-release.yml/badge.svg)](https://github.com/Lorentz114514/KidoRecomp/actions/workflows/ci-release.yml)
 [![Platform](https://img.shields.io/badge/平台-Windows%2010%2F11%20x64-0078D6)](https://github.com/Lorentz114514/KidoRecomp)
-[![Graphics](https://img.shields.io/badge/图形接口-Direct3D%2011-107C10)](https://github.com/Lorentz114514/KidoRecomp)
+[![Graphics](https://img.shields.io/badge/图形接口-Direct3D%2011%20%2F%20Vulkan%20%28DXVK%29-107C10)](https://github.com/Lorentz114514/KidoRecomp)
 [![RecompLauncher](https://img.shields.io/badge/RecompLauncher-Format%201-8A2BE2)](https://recomplauncher.com)
 [![License: MIT](https://img.shields.io/badge/开源协议-MIT-yellow.svg)](LICENSE)
 
@@ -26,6 +26,8 @@
   - 基于 MIT 协议的 `LibOrbisPkg`（已升级至 `.NET 8` 并修复 PFSC `DeflateStream.ReadExactly` 解压截断问题），无需借助第三方解包软件即可直接从 `CUSA05942` `.pkg` 内存中挂载并提取双层加密 PFS 游戏资产。
 - **原生 Direct3D 11 着色器重编译（`D3D11ShaderCompiler`）**
   - 调用 Windows 系统自带的 `d3dcompiler_47.dll`，将原本仅保留 PS4 PSSL 字节码的着色器重编译为原生 **Direct3D 11（`vs_4_0` / `ps_4_0` DXBC）**，并按 Unity `2017.4.17f1`（`201708220`）二进制结构封装 LZ4 `ShaderSubProgram` 数据块，完整修补全部 34 个 `.assets` 与 `level*` 序列化容器——还原主角卡通渲染、边缘光、受击闪白（`_OverlayColor` / `_OverlayDensity`）、场景 RGBM 烘焙光照贴图、UI 模板裁剪、天空盒及粒子特效。
+- **AMD 显卡自动兼容（`Display/Renderer` — 内置 DXVK / Vulkan 支持）**
+  - 支持在 RecompLauncher 设置或 `{data}/settings.ini` 中随时切换 **Auto（自动：N/I 卡走原生 D3D11，AMD 显卡自动按需拉取经 SHA-256 校验的开源 DXVK 3.2.1 走 Vulkan）**、**Direct3D 11** 与 **Vulkan (DXVK)**，自动绕开 AMD Adrenalin `amdxx64.dll` 驱动在 Unity 2017.4 下的 DX11 崩溃，切换无需重新解包。
 - **洁净室 `.NET 3.5` PS4 平台运行垫片与 CIL 字节码补丁**
   - **`SonyPS4SavedGames.dll`**：将 PS4 存档接口映射为本地 `{data}/saves/KidoSaveData.sav` 原子写入（含 `.bak` 自动备份轮转），并消除首次无存档启动时的校验死锁。
   - **`SonyNP.dll`**：本地化接管 PSN 奖杯系统（`0..11`），解锁记录持久化保存至 `{data}/saves/trophies.json`。
@@ -126,4 +128,5 @@ dotnet publish src/KidoRecomp/KidoRecomp.csproj -c Release -r win-x64 --self-con
 - [**LibOrbisPkg**](https://github.com/maxton/LibOrbisPkg)（Maxton，MIT 协议）—— PS4 `.pkg` 容器与 PFS 文件系统解析。
 - [**AssetsTools.NET**](https://github.com/nesrak1/AssetsTools.NET)（nesrak1，MIT 协议）—— Unity 序列化资产读写与 UABEA `classdata.tpk`。
 - [**Mono.Cecil**](https://github.com/jbevain/cecil)（Jb Evain，MIT 协议）—— `.NET` CIL 字节码分析与重写。
+- [**DXVK**](https://github.com/doitsujin/dxvk)（zlib/libpng 协议）—— 可选按需拉取的 Direct3D 11 转 Vulkan 兼容层，用于规避 AMD 显卡驱动 DX11 崩溃。
 - [**RecompLauncher**](https://recomplauncher.com) —— 面向自备正版游戏（BYOG）重编译与原生移植项目的通用规范与启动器生态。

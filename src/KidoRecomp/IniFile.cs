@@ -78,6 +78,7 @@ public sealed class IniFile
         Resolution=1920x1080
         TargetFPS=60
         VSync=1
+        Renderer=auto
 
         [Input]
         Vibration=true

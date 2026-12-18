@@ -51,6 +51,7 @@ public static class D3D11ShaderCompiler
         GuiTextureClip,
         GuiTexture,
         BlitCopy,
+        CubeCopy,
         CharacterToon,
         LitDiffuse,
         LitCutout,
@@ -143,7 +144,6 @@ public static class D3D11ShaderCompiler
             shaderName.Equals("Hidden/Internal-DepthNormalsTexture", StringComparison.OrdinalIgnoreCase) ||
             shaderName.Equals("Hidden/Internal-CombineDepthNormals", StringComparison.OrdinalIgnoreCase) ||
             shaderName.Equals("Hidden/Internal-MotionVectors", StringComparison.OrdinalIgnoreCase) ||
-            shaderName.StartsWith("Hidden/Cube", StringComparison.OrdinalIgnoreCase) ||
             shaderName.StartsWith("Hidden/BlitToDepth", StringComparison.OrdinalIgnoreCase) ||
             shaderName.Equals("Hidden/BlitCopyDepth", StringComparison.OrdinalIgnoreCase))
         {
@@ -180,6 +180,10 @@ public static class D3D11ShaderCompiler
             shaderName.Equals("Hidden/VideoDecode", StringComparison.OrdinalIgnoreCase) ||
             shaderName.Equals("Hidden/Compositing", StringComparison.OrdinalIgnoreCase))
             return ShaderArchetype.BlitCopy;
+        if (shaderName.Equals("Hidden/CubeCopy", StringComparison.OrdinalIgnoreCase) ||
+            shaderName.Equals("Hidden/CubeBlur", StringComparison.OrdinalIgnoreCase) ||
+            shaderName.Equals("Hidden/CubeBlend", StringComparison.OrdinalIgnoreCase))
+            return ShaderArchetype.CubeCopy;
         if (shaderName.Equals("Hidden/Internal-StencilWrite", StringComparison.OrdinalIgnoreCase))
             return ShaderArchetype.UnlitColor;
         if (shaderName.Equals("Hidden/Internal-Flare", StringComparison.OrdinalIgnoreCase) ||
@@ -1008,6 +1012,7 @@ public static class D3D11ShaderCompiler
             ShaderArchetype.GuiTextureClip => [([], BuildGuiTextureHlsl(useClipTex: true))],
             ShaderArchetype.GuiTexture => [([], BuildGuiTextureHlsl(useClipTex: false))],
             ShaderArchetype.BlitCopy => [([], BuildBlitCopyHlsl())],
+            ShaderArchetype.CubeCopy => [([], BuildCubeCopyHlsl())],
             ShaderArchetype.ZeroDistortion => [([], BuildZeroDistortionHlsl())],
             ShaderArchetype.CharacterToon => [([], BuildCharacterToonHlsl())],
             ShaderArchetype.LitDiffuse =>
@@ -1200,6 +1205,36 @@ public static class D3D11ShaderCompiler
         float4 frag(v2f i) : SV_Target
         {
             return _MainTex.Sample(sampler_MainTex, i.uv) + (_Color * 0.0);
+        }
+        """;
+
+    private static string BuildCubeCopyHlsl() => CommonUnityCbHlsl + """
+        TextureCube _MainTex : register(t0);
+        SamplerState sampler_MainTex : register(s0);
+
+        struct appdata
+        {
+            float4 vertex   : POSITION;
+            float3 texcoord : TEXCOORD0;
+        };
+
+        struct v2f
+        {
+            float4 pos      : SV_POSITION;
+            float3 texcoord : TEXCOORD0;
+        };
+
+        v2f vert(appdata v)
+        {
+            v2f o;
+            o.pos = ObjectToClipPos(v.vertex.xyz);
+            o.texcoord = v.texcoord;
+            return o;
+        }
+
+        float4 frag(v2f i) : SV_Target
+        {
+            return _MainTex.SampleLevel(sampler_MainTex, i.texcoord, 0.0);
         }
         """;
 

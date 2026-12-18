@@ -192,6 +192,7 @@ namespace UnityEngine
         public static bool isFocused => true;
         public static bool runInBackground { get; set; }
         public static int targetFrameRate { get; set; }
+        public static string dataPath => "";
         public static string persistentDataPath => "";
         public static string streamingAssetsPath => "";
         public static void Quit() { }

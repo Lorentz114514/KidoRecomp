@@ -12,7 +12,7 @@ public static class Program
     public const int ExitNotPrepared = 11;
     public const int ExitMissingUnityRuntime = 12;
 
-    private const int BuildPipelineVersion = 2;
+    private const int BuildPipelineVersion = 3;
 
     private sealed record BuildStamp(
         int PipelineVersion,
@@ -27,6 +27,7 @@ public static class Program
         bool prepareMode = false;
         bool forceRebuild = false;
         bool fetchUnity = false;
+        bool fetchDxvk = false;
         bool acceptUnityLicense = false;
         string gamePath = null;
         string dataDir = null;
@@ -46,6 +47,10 @@ public static class Program
             else if (a.Equals("--fetch-unity-runtime", StringComparison.OrdinalIgnoreCase))
             {
                 fetchUnity = true;
+            }
+            else if (a.Equals("--fetch-dxvk", StringComparison.OrdinalIgnoreCase))
+            {
+                fetchDxvk = true;
             }
             else if (a.Equals("--accept-unity-license", StringComparison.OrdinalIgnoreCase))
             {
@@ -91,10 +96,10 @@ public static class Program
         {
             if (prepareMode)
             {
-                return await RunPrepareAsync(gamePath, dataDir, forceRebuild, fetchUnity, acceptUnityLicense);
+                return await RunPrepareAsync(gamePath, dataDir, forceRebuild, fetchUnity, fetchDxvk, acceptUnityLicense);
             }
 
-            return GameLauncher.Run(dataDir, passthroughArgs);
+            return await GameLauncher.RunAsync(dataDir, passthroughArgs);
         }
         catch (WrongGameException ex)
         {
@@ -119,6 +124,7 @@ public static class Program
         string dataDir,
         bool forceRebuild,
         bool fetchUnity,
+        bool fetchDxvk,
         bool acceptUnityLicense)
     {
         string buildDir = Path.Combine(dataDir, "build");
@@ -145,6 +151,7 @@ public static class Program
         long sourceSize = (hasGameArg && File.Exists(gamePath)) ? new FileInfo(gamePath).Length : 0L;
         string prevSourceName = "kept-copy";
         long prevSourceSize = 0L;
+        int prevPipelineVersion = 0;
 
         if (File.Exists(stampPath))
         {
@@ -155,6 +162,7 @@ public static class Program
                 {
                     if (!string.IsNullOrEmpty(existing.SourcePath)) prevSourceName = existing.SourcePath;
                     prevSourceSize = existing.SourceSize;
+                    prevPipelineVersion = existing.PipelineVersion;
 
                     if (!forceRebuild &&
                         File.Exists(playerExe) &&
@@ -195,6 +203,12 @@ public static class Program
             // Fast rebuild from kept copy (keeps_copy: true) when updating KidoRecomp without the original PKG
             ReportProgress(0.60, "Updating Windows x64 Standalone runtime and PS4 shims from kept build");
             PkgExtractor.AssembleWindowsRuntime(buildDir, runtimePaths, shimsDir);
+
+            if (prevPipelineVersion < BuildPipelineVersion)
+            {
+                ReportProgress(0.75, "Updating scene lighting metadata for AMD/D3D11 stability");
+                AssetsPatcher.PatchAllSceneLighting(buildDir, classDataPath);
+            }
         }
         else
         {
@@ -209,7 +223,22 @@ public static class Program
         ReportProgress(0.95, "Patching CIL assemblies for hybrid PC input and PS4 runtime shims");
         AssemblyPatcher.PatchGameAssemblies(Path.Combine(buildDir, "KidoPlayer_Data", "Managed"));
 
-        // 5. Write completion build stamp
+        // 5. Pre-cache DXVK if explicitly requested or needed for AMD GPU compatibility
+        IniFile ini = IniFile.LoadOrCreateDefault(Path.Combine(dataDir, "settings.ini"));
+        var (useDxvk, _) = DxvkManager.ResolveRenderer(ini.Get("Display/Renderer", "auto"));
+        if (fetchDxvk || (useDxvk && fetchUnity))
+        {
+            try
+            {
+                await DxvkManager.EnsureCachedAsync(dataDir, ReportProgress);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Warning: failed to pre-download DXVK ({ex.Message}). Native D3D11 will be used as fallback.");
+            }
+        }
+
+        // 6. Write completion build stamp
         BuildStamp stamp = new(
             PipelineVersion: BuildPipelineVersion,
             RecompVersion: currentRecompVer,
@@ -240,7 +269,7 @@ public static class Program
 
             Usage:
               Prepare Mode:
-                KidoRecomp.exe --prepare --game=<CUSA05942.pkg|folder> [--data=<dir>] [--fetch-unity-runtime --accept-unity-license] [--force]
+                KidoRecomp.exe --prepare --game=<CUSA05942.pkg|folder> [--data=<dir>] [--fetch-unity-runtime --accept-unity-license] [--fetch-dxvk] [--force]
 
               Play Mode:
                 KidoRecomp.exe [--data=<dir>]
